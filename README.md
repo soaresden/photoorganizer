@@ -69,9 +69,9 @@ passe au fichier suivant. Rien ne bouge avant « Appliquer ».
 dossier où les ranger (ceux de la même période sont proposés en premier), et
 « Copier ». Celles de JB vont dans `2026-03 Martinique\JB\`. Un expéditeur connu
 seulement par son numéro se nomme une fois. Chaque conversation indique combien
-de photos restent **à trier** (✓ quand tout est rangé ou ignoré), et « Ignorer »
-écarte pour de bon celles qu'on ne veut pas ; elles restent visibles dans
-« Ignorées ». La sauvegarde n'est jamais modifiée, et une photo déjà
+de photos restent **à trier**. Une fois les bonnes copiées, « J'ai tout validé »
+écarte le reste pour de bon (ou seulement la sélection) ; ces photos restent visibles
+dans « Validées », et la conversation passe dans « Terminées ». La sauvegarde n'est jamais modifiée, et une photo déjà
 présente n'est pas recopiée. Il faut une sauvegarde WhatsApp chiffrée
 (`crypt15`) sur le disque, dont le dossier s'indique dans les Réglages :
 

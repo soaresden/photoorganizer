@@ -6,6 +6,17 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.7.0] — 2026-12-22
+
+### 🔧 Modifié / Changed
+- WhatsApp : groupes et personnes triés par nombre de photos à trier, du plus grand
+  au plus petit. / Conversations with the most photos left come first.
+- WhatsApp : « Ignorer » devient « J'ai validé ». Sans sélection, le bouton valide
+  tout ce qui reste à trier à l'écran. / "Ignore" is now "Validated"; with nothing
+  selected it applies to everything left on screen.
+- WhatsApp : une conversation où il ne reste rien passe dans « Terminées », section
+  repliée en bas de la liste. / Finished conversations move to a folded section.
+
 ## [v7.6.1] — 2026-12-22
 
 ### 🔧 Modifié / Changed

@@ -1838,7 +1838,7 @@ const Lightbox = {
 // id, name, swatch colours (bg, panel, accent, accent-2) — the CSS lives in app.css
 // ====================================================================== 5. WhatsApp
 // Received photos only. The page sends ids; who sent what stays on the server.
-const WA_MODES = [['todo', 'À trier'], ['there', 'Rangées'], ['skip', 'Ignorées'], ['all', 'Toutes']];
+const WA_MODES = [['todo', 'À trier'], ['there', 'Rangées'], ['skip', 'Validées'], ['all', 'Toutes']];
 const waState = m => (m.there ? 'there' : m.skip ? 'skip' : 'todo');
 const waDay = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -1860,9 +1860,7 @@ const WhatsApp = {
     $('#wa-chats').addEventListener('click', e => {
       const h = e.target.closest('.wa-sec');
       if (!h) return;
-      const fold = { ...(S.ui.waFold || {}) };
-      fold[h.dataset.k] = !fold[h.dataset.k];
-      uiSet('waFold', fold);
+      uiSet('waFold', { ...(S.ui.waFold || {}), [h.dataset.k]: !this.folded(h.dataset.k) });
       this.renderChats();
     });
     $('#wa-chats').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickChat(f.dataset.c); });
@@ -1880,7 +1878,7 @@ const WhatsApp = {
       if (!b) return;
       this.mode = b.dataset.m;
       this.sender = null;
-      // what is selected must stay in sight: "Ignorer" and "Copier" act on it
+      // what is selected must stay in sight: "J'ai validé" and "Copier" act on it
       this.sel.clear();
       this.render();
       $('#wa-grid').scrollTop = 0;
@@ -1892,7 +1890,7 @@ const WhatsApp = {
     $('#wa-reload').onclick = e => busy(e.currentTarget, () => this.load(true));
     $('#wa-none').onclick = () => { this.sel.clear(); this.updateSel(); };
     $('#wa-copy').onclick = e => busy(e.currentTarget, () => this.copy()).finally(() => this.updateSel());
-    $('#wa-ignore').onclick = e => busy(e.currentTarget, () => this.ignore([...this.sel], this.mode !== 'skip')).finally(() => this.updateSel());
+    $('#wa-ignore').onclick = e => busy(e.currentTarget, () => this.validateBtn()).finally(() => this.updateSel());
     grid.addEventListener('mousedown', e => { if (e.target.closest('.tile') && e.shiftKey) e.preventDefault(); });
     grid.addEventListener('click', e => this.gridClick(e));
     grid.addEventListener('dblclick', e => { const t = e.target.closest('.tile'); if (t) this.lightbox(+t.dataset.i); });
@@ -1905,7 +1903,7 @@ const WhatsApp = {
         { label: 'Ouvrir', icon: 'external', action: () => openPath(m.path) },
         { label: 'Afficher dans l’Explorateur', icon: 'folder', action: () => openPath(m.path, true) },
         { label: 'Nommer l’expéditeur…', icon: 'rename', action: () => this.rename(m.sender).catch(failed) },
-        ...(m.there ? [] : [{ label: m.skip ? 'Ne plus ignorer' : 'Ignorer', icon: 'eyeoff', action: () => this.ignore([m.id], !m.skip).catch(failed) }]),
+        ...(m.there ? [] : [{ label: m.skip ? 'Remettre à trier' : 'J’ai validé', icon: m.skip ? 'refresh' : 'check', action: () => this.validate([m.id], !m.skip).catch(failed) }]),
       ]);
     });
     grid.addEventListener('keydown', e => {
@@ -2000,27 +1998,32 @@ const WhatsApp = {
     box.scrollTop = top;
   },
 
+  // finished conversations are out of sight unless asked for
+  folded(k) { return (S.ui.waFold || {})[k] ?? k === 'done'; },
+
   renderChats(period = this.inPeriod()) {
-    const stat = new Map(), all = { there: 0, skip: 0, todo: 0, last: 0 };
+    const stat = new Map(), all = { there: 0, skip: 0, todo: 0 };
     period.forEach(m => {
-      if (!stat.has(m.chat)) stat.set(m.chat, { there: 0, skip: 0, todo: 0, last: 0 });
+      if (!stat.has(m.chat)) stat.set(m.chat, { there: 0, skip: 0, todo: 0 });
       const c = stat.get(m.chat), k = waState(m);
       c[k]++; all[k]++;
-      c.last = Math.max(c.last, m.ts);
     });
     const q = norm($('#wa-cfilter').value.trim());
-    // same order as in WhatsApp: latest first
+    // most photos first: the number shown (left to sort), then all of them
+    const total = s => s.todo + s.there + s.skip;
     const rows = this.chats.filter(c => (stat.has(c.id) || String(c.id) === this.chat) && (!q || norm(c.name).includes(q)))
-      .map(c => ({ ...c, s: stat.get(c.id) || { there: 0, skip: 0, todo: 0, last: 0 } }))
-      .sort((a, b) => b.s.last - a.s.last || collator.compare(a.name, b.name));
-    const row = (id, name, s, on) => `<div class="folder ${on ? 'hl' : ''} ${s.todo ? '' : 'wa-done'}" data-c="${esc(id)}" title="${esc(`${name}\n${s.todo} à trier · ${plural(s.there, 'rangée')} · ${plural(s.skip, 'ignorée')}`)}"><span>${esc(name)}</span><small>${s.todo || '✓'}</small></div>`;
+      .map(c => ({ ...c, s: stat.get(c.id) || { there: 0, skip: 0, todo: 0 } }))
+      .sort((a, b) => b.s.todo - a.s.todo || total(b.s) - total(a.s) || collator.compare(a.name, b.name));
+    const row = (id, name, s, on) => `<div class="folder ${on ? 'hl' : ''} ${s.todo ? '' : 'wa-done'}" data-c="${esc(id)}" title="${esc(`${name}\n${s.todo} à trier · ${plural(s.there, 'rangée')} · ${plural(s.skip, 'validée')}`)}"><span>${esc(name)}</span><small>${s.todo || '✓'}</small></div>`;
     const box = $('#wa-chats'), top = box.scrollTop;
+    // over all dates: a chosen period must not make a conversation look finished
+    const open = new Set(this.items.filter(m => waState(m) === 'todo').map(m => m.chat));
     box.innerHTML = (q ? '' : row('', 'Toutes les conversations', all, this.chat === null))
-      + ([['groups', 'Groupes', c => c.group], ['people', 'Personnes', c => !c.group]].map(([k, title, test]) => {
+      + ([['groups', 'Groupes', c => open.has(c.id) && c.group], ['people', 'Personnes', c => open.has(c.id) && !c.group], ['done', 'Terminées', c => !open.has(c.id)]].map(([k, title, test]) => {
         const part = rows.filter(test);
         if (!part.length) return '';
         // a search must show its results even in a folded section
-        const shut = !q && (S.ui.waFold || {})[k], todo = part.reduce((n, c) => n + c.s.todo, 0);
+        const shut = !q && this.folded(k), todo = part.reduce((n, c) => n + c.s.todo, 0);
         return `<button class="wa-sec ${shut ? 'shut' : ''}" data-k="${k}" aria-expanded="${!shut}">${icon('right')}<span>${title} · ${part.length}</span><small>${todo || '✓'}</small></button>`
           + (shut ? '' : part.map(c => row(c.id, c.name, c.s, String(c.id) === this.chat)).join(''));
       }).join('') || '<div class="empty">Aucune conversation</div>');
@@ -2056,13 +2059,13 @@ const WhatsApp = {
         html += `<div class="tile" data-i="${i}" title="${esc(`${m.name}\n${m.dt}`)}">
           <div class="ph"><img loading="lazy" decoding="async" alt="" src="${U.thumb(m.path, m.m)}" onload="this.classList.add('ok')"></div>
           <div class="cap">${esc(m.dt)}</div><span class="tick">${icon('check')}</span>${m.video ? `<span class="play">${icon('play')}</span>` : ''}
-          ${m.there ? `<span class="there" title="${esc(m.there)}">✓ ${esc(m.there.split('\\').pop())}</span>` : m.skip ? '<span class="there">Ignorée</span>' : ''}</div>`;
+          ${m.there ? `<span class="there" title="${esc(m.there)}">✓ ${esc(m.there.split('\\').pop())}</span>` : m.skip ? '<span class="there">Validée</span>' : ''}</div>`;
       }
     }
     const empty = none ? 'Choisis une conversation à gauche.'
       : !talk.length ? 'Aucune photo reçue sur cette période.'
-        : this.mode === 'todo' ? `✓ Rien à trier ici : ${plural(n.there, 'photo rangée', 'photos rangées')}, ${plural(n.skip, 'ignorée')}.`
-          : this.mode === 'skip' ? 'Aucune photo ignorée.' : 'Aucune photo rangée pour l’instant.';
+        : this.mode === 'todo' ? `✓ Rien à trier ici : ${plural(n.there, 'photo rangée', 'photos rangées')}, ${plural(n.skip, 'validée')}.`
+          : this.mode === 'skip' ? 'Aucune photo validée.' : 'Aucune photo rangée pour l’instant.';
     $('#wa-grid').innerHTML = html || `<div class="hint" style="padding:30px;grid-column:1/-1">${empty}</div>`;
     this.updateSel();
   },
@@ -2080,8 +2083,9 @@ const WhatsApp = {
     $('span', b).textContent = this.sel.size ? `Copier ${this.sel.size}` : 'Copier';
     $('#wa-none').disabled = !this.sel.size;
     const ig = $('#wa-ignore');
-    ig.disabled = !this.sel.size;
-    $('span', ig).textContent = this.mode === 'skip' ? 'Ne plus ignorer' : 'Ignorer';
+    const v = this.toValidate().length;
+    ig.disabled = !v;
+    $('span', ig).textContent = (this.mode === 'skip' ? 'Remettre à trier' : this.sel.size ? 'J’ai validé' : 'J’ai tout validé') + (v ? ` · ${v}` : '');
     this.renderFolders();
   },
 
@@ -2127,8 +2131,24 @@ const WhatsApp = {
     return true;
   },
 
-  // the originals stay in WhatsApp: ignoring only stops offering them
-  async ignore(ids, on) {
+  // the selection or, without one, all that is left on screen; undoing needs a selection
+  toValidate() {
+    const undo = this.mode === 'skip';
+    const from = this.sel.size ? this.items.filter(m => this.sel.has(m.id)) : undo ? [] : this.list;
+    return from.filter(m => !m.there && m.skip === undo).map(m => m.id);
+  },
+
+  async validateBtn() {
+    const ids = this.toValidate(), on = this.mode !== 'skip';
+    if (on && !this.sel.size && ids.length > CONFIRM_ABOVE && !await modal({
+      title: 'J’ai tout validé', ok: 'J’ai tout validé',
+      body: `Ne plus proposer les ${ids.length} photos encore à trier affichées ici ? Aucun fichier n’est touché, et elles restent dans « Validées ».`,
+    })) return;
+    await this.validate(ids, on);
+  },
+
+  // the originals stay in WhatsApp: validating only stops offering them
+  async validate(ids, on) {
     const asked = new Set(ids);
     ids = this.items.filter(m => asked.has(m.id) && !m.there && m.skip !== on).map(m => m.id);
     if (!ids.length) return;
@@ -2137,7 +2157,7 @@ const WhatsApp = {
     const top = $('#wa-grid').scrollTop;
     this.render();
     $('#wa-grid').scrollTop = top;
-    toast(on ? `${plural(done.size, 'photo ignorée', 'photos ignorées')} : à retrouver dans « Ignorées »`
+    toast(on ? `${plural(done.size, 'photo validée', 'photos validées')} : à retrouver dans « Validées »`
       : `${plural(done.size, 'photo remise', 'photos remises')} à trier`, 'ok');
   },
 
