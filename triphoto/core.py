@@ -451,6 +451,29 @@ def safe_move(src, target_folder, dup_dir=None):
     return dest
 
 
+def safe_copy(src, target_folder):
+    """Copy keeping the date, never over an existing file. Written under a temporary
+    name first: an interrupted copy must not look like a real photo."""
+    os.makedirs(target_folder, exist_ok=True)
+    stem, ext = os.path.splitext(os.path.basename(src))
+    dest = os.path.join(target_folder, stem + ext)
+    counter = 1
+    while os.path.exists(dest):
+        dest = os.path.join(target_folder, f"{stem}_{counter}{ext}")
+        counter += 1
+    part = dest + '.part'
+    try:
+        shutil.copy2(src, part)
+        if os.path.getsize(part) != os.path.getsize(src):
+            raise OSError("copie incomplète")
+        os.rename(part, dest)
+    except OSError:
+        if os.path.exists(part):
+            os.remove(part)
+        raise
+    return dest
+
+
 def merge_folders(src, dst, dup_dir):
     """Merge src folder into dst (collision-safe).
     Same-name same-size files go to dup_dir (never deleted).

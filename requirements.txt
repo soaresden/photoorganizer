@@ -5,6 +5,9 @@ pillow-heif>=0.13.0
 # Suppression sécurisée (corbeille) / safe deletion
 send2trash>=1.8.0
 
+# Lecture de la sauvegarde WhatsApp / reading the WhatsApp backup
+cryptography>=42.0.0
+
 # Optionnel : embarque ffmpeg si absent du PATH
 # Optional: bundles ffmpeg when it is not on PATH
 # imageio-ffmpeg>=0.4.9

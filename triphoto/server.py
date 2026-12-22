@@ -10,9 +10,11 @@ Progress, logs and comparison scores are pushed to the page over SSE.
 import os
 import re
 import sys
+import filecmp
 import json
 import time
 import queue
+import hashlib
 import secrets
 import threading
 from collections import deque
@@ -22,7 +24,7 @@ from datetime import datetime
 from urllib.parse import urlparse, parse_qs
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-from . import core
+from . import core, whatsapp
 from .core import log
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
@@ -58,6 +60,12 @@ class App:
 
         self.ignore_list = set(core.load_json(core.IGNORE_FILE, []))
         self.clock = self.load_clock()
+
+        # WhatsApp tab: read-only backup, cached until it changes
+        self.wa_lock = threading.Lock()
+        self.wa = None
+        self.wa_stamp = None
+        self.wa_items = {}                # id -> item
         self.imported_once = False
 
         # Sort tab
@@ -132,6 +140,21 @@ class App:
         return bool(path) and (core.is_under(path, self.base) or core.is_under(path, self.pcloud_root())
                                or core.is_under(path, core.CACHE_DIR))
 
+    def readable(self, path):
+        """allowed(), plus the WhatsApp media. Only for reading: anything that renames,
+        moves or trashes must keep using allowed(), the backup is never modified."""
+        root = self.whatsapp_root()
+        return self.allowed(path) or (bool(path) and bool(root)
+                                      and core.is_under(path, os.path.join(root, 'Media')))
+
+    def whatsapp_root(self):
+        configured = (self.config.get('whatsapp_path') or '').strip()
+        if configured:
+            return os.path.normpath(configured)
+        # P:\...\DCIM\Camera  ->  P:\Whatsapp
+        guess = os.path.join(os.path.splitdrive(self.base)[0] + os.sep, 'Whatsapp')
+        return guess if os.path.isdir(os.path.join(guess, 'Sauvegardes')) else ''
+
     def require_base(self):
         if not os.path.isdir(self.base):
             raise HttpError(400, f"Dossier Camera introuvable : {self.base}")
@@ -160,6 +183,8 @@ class App:
             'video_percents': core.VIDEO_PERCENTS,
             'no_import': self.no_import,
             'clock_default': self.clock['default'],
+            'whatsapp_path': self.whatsapp_root(),
+            'whatsapp_path_raw': self.config.get('whatsapp_path') or '',
         }
 
     def api_config(self, body):
@@ -171,6 +196,9 @@ class App:
             p = (body['pcloud_root'] or '').strip()
             self.config['pcloud_root'] = os.path.normpath(p) if p else ''
             log(f"[PCLOUD] Racine : {self.pcloud_root()}")
+        if 'whatsapp_path' in body:
+            p = (body['whatsapp_path'] or '').strip()
+            self.config['whatsapp_path'] = os.path.normpath(p) if p else ''
         if 'pcloud_autoimport' in body:
             self.config['pcloud_autoimport'] = bool(body['pcloud_autoimport'])
         if 'ui' in body and isinstance(body['ui'], dict):
@@ -198,7 +226,7 @@ class App:
 
     def api_open(self, body):
         path = body.get('path') or ''
-        if not self.allowed(path) or not os.path.exists(path):
+        if not self.readable(path) or not os.path.exists(path):
             raise HttpError(404, "Introuvable")
         if body.get('reveal') and os.path.isfile(path):
             subprocess.Popen(['explorer', '/select,', os.path.normpath(path)])
@@ -274,8 +302,12 @@ class App:
         """{lowercase name: [(path, size)]} for all of Camera except technical folders.
         Built once per import: a capture already filed elsewhere (e.g. in an event
         folder) is never shadowed by a second copy."""
-        if getattr(self, '_camera_index', None) is not None:
-            return self._camera_index
+        if getattr(self, '_camera_index', None) is None:
+            self._camera_index = self.scan_camera()
+            log(f"[PCLOUD] Index Camera : {len(self._camera_index)} nom(s) de fichier connus")
+        return self._camera_index
+
+    def scan_camera(self):
         index = {}
 
         def walk(folder):
@@ -293,8 +325,6 @@ class App:
             except OSError:
                 pass
         walk(self.base)
-        self._camera_index = index
-        log(f"[PCLOUD] Index Camera : {len(index)} nom(s) de fichier connus")
         return index
 
     def existing_copy(self, filename, size):
@@ -824,6 +854,154 @@ class App:
         return new_path
 
     # ------------------------------------------------------------------ tab 3: sort
+
+    # ------------------------------------------------------------------ WhatsApp
+
+    def wa_load(self, refresh=False):
+        """The backup, re-read when it changed (or on demand). Call with wa_lock held."""
+        root = self.whatsapp_root()
+        if not root:
+            raise HttpError(400, "Indique le dossier de ta sauvegarde WhatsApp dans les Réglages.")
+        folder = whatsapp.latest_backup(root)
+        stamp = (root, folder, max((os.path.getmtime(e.path) for e in
+                                    os.scandir(os.path.join(folder, 'Databases'))), default=0) if folder else 0)
+        if self.wa and self.wa_stamp == stamp and not refresh:
+            return self.wa
+        try:
+            wa = whatsapp.Archive(root)
+        except whatsapp.WhatsAppError as e:
+            raise HttpError(400, str(e))
+        items = {}
+        for it in wa.items:
+            # stable across reloads, so an id held by the page never means another file
+            it['id'] = hashlib.sha1(os.path.relpath(it['path'], root).lower().encode('utf-8')).hexdigest()[:16]
+            items[it['id']] = it
+        self.wa, self.wa_stamp, self.wa_items = wa, stamp, items
+        log(f"[WHATSAPP] Sauvegarde {wa.backup} : {len(items)} photo(s) et vidéo(s) reçue(s)"
+            + (f", {wa.missing} absente(s) du dossier Media" if wa.missing else ""))
+        for w in wa.warnings:
+            log(f"[WHATSAPP] ⚠️ {w}")
+        return wa
+
+    def wa_folder(self, sender):
+        """Sub-folder for a sender: the name typed by the user, else the address book's.
+        '' when only a number is known: the user has to name that person first."""
+        typed = (self.config.get('whatsapp_names') or {}).get(sender)
+        if typed:
+            return typed
+        return '' if sender in self.wa.unnamed else whatsapp.folder_name(self.wa.senders.get(sender))
+
+    def api_wa(self, q):
+        self.require_base()
+        with self.wa_lock:
+            wa = self.wa_load(bool(q.get('refresh')))
+            known = {}                        # what is already in Camera, by name and size
+            for name, copies in self.scan_camera().items():
+                # safe_copy may have added _1 when the name was taken by another photo
+                m = re.match(r'(.+)_\d+(\.\w+)$', name)
+                for p, size in copies:
+                    known[name, size] = p
+                    if m:
+                        known.setdefault((m[1] + m[2], size), p)
+            out = []
+            for it in wa.items:
+                path = it['path']
+                name = os.path.basename(path)
+                there = known.get((name.lower(), it['size']))
+                out.append({'id': it['id'], 'name': name, 'path': path, 'ts': it['ts'],
+                            'dt': datetime.fromtimestamp(it['ts']).strftime('%d/%m/%Y %H:%M'),
+                            'chat': it['chat'], 'sender': it['sender'], 'size': it['size'],
+                            'm': int(it['mtime']),
+                            'video': os.path.splitext(name)[1].lower() in core.VIDEO_EXTS,
+                            'there': self.rel(os.path.dirname(there)) if there else ''})
+            used = {it['sender'] for it in wa.items}
+            return {'backup': wa.backup, 'missing': wa.missing, 'items': out,
+                    'chats': [{'id': k, 'name': c['name'], 'group': c['group']} for k, c in wa.chats.items()],
+                    'senders': {s: {'name': wa.senders[s], 'folder': self.wa_folder(s)} for s in used}}
+
+    def api_wa_folders(self, _q):
+        self.require_base()
+        out = []
+        for year in reversed(self.years()):
+            for e in sorted(os.scandir(os.path.join(self.base, year)), key=lambda e: e.name.lower(), reverse=True):
+                if e.is_dir() and not e.name.startswith('!'):
+                    out.append({'year': year, 'name': e.name, 'hue': core.folder_hue(e.name)})
+        return {'folders': out}
+
+    def event_dir(self, year, folder):
+        """An existing event folder, directly under its year"""
+        path = os.path.join(self.base, year, folder)
+        if (not re.match(r'^\d{4}$', year) or not folder or folder.startswith('!')
+                or os.path.basename(folder) != folder or folder in ('.', '..') or not os.path.isdir(path)):
+            raise HttpError(404, "Dossier introuvable")
+        return path
+
+    def api_wa_range(self, q):
+        """First and last shooting dates in an event folder, to propose a period.
+        Only dates written in the names count: a received photo's mtime is the day it was sent."""
+        path = self.event_dir(q.get('year', ''), q.get('folder', ''))
+        days = [core.file_datetime(e.name, e.path) for e in os.scandir(path)
+                if e.is_file() and os.path.splitext(e.name)[1].lower() in core.MEDIA_EXTS
+                and core.datetime_from_name(e.name)]
+        if not days:
+            return {'first': None, 'last': None}
+        return {'first': min(days).strftime('%Y-%m-%d'), 'last': max(days).strftime('%Y-%m-%d')}
+
+    def api_wa_name(self, body):
+        sender = str(body.get('sender') or '')
+        name = whatsapp.folder_name(body.get('name'))
+        if not name:
+            raise HttpError(400, "Nom de dossier invalide")
+        with self.wa_lock:
+            if not self.wa or sender not in self.wa.senders:
+                raise HttpError(404, "Expéditeur inconnu")
+            self.config.setdefault('whatsapp_names', {})[sender] = name
+            core.save_json(core.CONFIG_FILE, self.config)
+        return {'folder': name}
+
+    def api_wa_copy(self, body):
+        """Copy the chosen photos to <event folder>\\<sender>. The backup is left as it is,
+        nothing is overwritten, and a photo already in the event folder is not copied again."""
+        ids = body.get('ids') or []
+        with self.fs, self.wa_lock:
+            target = self.event_dir(body.get('year', ''), body.get('folder', ''))
+            self.wa_load()
+            items = [self.wa_items[i] for i in ids if i in self.wa_items]
+            lost = len(ids) - len(items)
+            nameless = sorted({self.wa.senders[it['sender']] for it in items if not self.wa_folder(it['sender'])})
+            if nameless:
+                raise HttpError(400, "Donne d'abord un nom à : " + ', '.join(nameless))
+            present = {}                      # size -> files; the content decides, not the name
+            for root, _dirs, files in os.walk(target):
+                for f in files:
+                    p = os.path.join(root, f)
+                    present.setdefault(os.path.getsize(p), []).append(p)
+            done, by, already, errors = {}, {}, 0, lost
+            for n, it in enumerate(items, 1):
+                self.progress("Copie WhatsApp", n, len(items))
+                name = os.path.basename(it['path'])
+                sub = self.wa_folder(it['sender'])
+                try:
+                    same = next((p for p in present.get(it['size'], [])
+                                 if filecmp.cmp(p, it['path'], shallow=False)), None)
+                    if same:
+                        already += 1
+                        done[it['id']] = self.rel(os.path.dirname(same))
+                        continue
+                    dest = core.safe_copy(it['path'], os.path.join(target, sub))
+                except OSError as e:
+                    log(f"[WHATSAPP] ❌ {name} : {e}")
+                    errors += 1
+                    continue
+                present.setdefault(it['size'], []).append(dest)
+                by[sub] = by.get(sub, 0) + 1
+                done[it['id']] = self.rel(os.path.dirname(dest))
+            self.progress("", 0, -1)
+        copied = sum(by.values())
+        log(f"[WHATSAPP] ✅ {copied} copie(s) dans {self.rel(target)}"
+            + (" : " + ', '.join(f"{k} ({v})" for k, v in by.items()) if by else "")
+            + (f", {already} déjà là" if already else "") + (f", {errors} erreur(s)" if errors else ""))
+        return {'copied': copied, 'by': by, 'already': already, 'errors': errors, 'there': done}
 
     # ------------------------------------------------------------------ camera clock (GoPro)
 
@@ -1363,6 +1541,9 @@ GET_ROUTES = {
     '/api/dup/detail': 'api_dup_detail',
     '/api/sort/files': 'api_sort_files',
     '/api/sort/folders': 'api_sort_folders',
+    '/api/wa': 'api_wa',
+    '/api/wa/folders': 'api_wa_folders',
+    '/api/wa/range': 'api_wa_range',
     '/api/viewer/years': 'api_viewer_years',
     '/api/viewer/folders': 'api_viewer_folders',
     '/api/viewer/media': 'api_viewer_media',
@@ -1394,6 +1575,8 @@ POST_ROUTES = {
     '/api/media/rename': 'api_media_rename',
     '/api/media/trash': 'api_media_trash',
     '/api/clock/set': 'api_clock_set',
+    '/api/wa/name': 'api_wa_name',
+    '/api/wa/copy': 'api_wa_copy',
 }
 
 
@@ -1518,7 +1701,7 @@ def make_handler(app):
         # ---- files
         def media_path(self, q):
             p = q.get('p', '')
-            if not app.allowed(p) or not os.path.isfile(p):
+            if not app.readable(p) or not os.path.isfile(p):
                 raise HttpError(404, 'introuvable')
             return p
 

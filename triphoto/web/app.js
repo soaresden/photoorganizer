@@ -502,6 +502,7 @@ const VIEWS = {
   dup: { title: 'Doublons', sub: 'Mêmes noms, copies _1 / (1) / Copie : comparés sur le contenu réel, pas seulement le nom.' },
   sort: { title: 'Tri des médias', sub: 'Assigne chaque fichier à un dossier, puis applique les déplacements en une fois.' },
   viewer: { title: 'Visualiseur', sub: 'Années, dossiers, vignettes et frise chronologique.' },
+  wa: { title: 'WhatsApp', sub: 'Copie les photos reçues dans un dossier d’événement, un sous-dossier par expéditeur.' },
 };
 const MODULES = {};
 
@@ -1760,12 +1761,12 @@ const Lightbox = {
     const el = document.createElement('div');
     el.id = 'lightbox';
     el.innerHTML = `<div class="lb-top"><div class="t"><b></b><small></small></div>
-      <button class="btn sm ghost" data-a="rename">${icon('rename')}Renommer</button>
+      ${hooks.onPick ? `<button class="btn sm primary" data-a="pick">${icon('check')}<span></span></button>` : `<button class="btn sm ghost" data-a="rename">${icon('rename')}Renommer</button>`}
       <button class="btn sm ghost" data-a="reveal">${icon('folder')}Dossier</button>
       <button class="btn sm ghost" data-a="open">${icon('external')}Ouvrir</button>
-      <button class="btn sm danger" data-a="trash">${icon('trash')}Corbeille</button>
+      ${hooks.onPick ? '' : `<button class="btn sm danger" data-a="trash">${icon('trash')}Corbeille</button>`}
       <button class="btn sm ghost" data-a="close">${icon('x')}</button></div>
-      <div class="lb-stage"></div><div class="lb-foot">← → pour naviguer · Échap pour fermer · Suppr pour la corbeille</div>`;
+      <div class="lb-stage"></div><div class="lb-foot">← → pour naviguer · Échap pour fermer · ${hooks.onPick ? 'Espace pour choisir' : 'Suppr pour la corbeille'}</div>`;
     document.body.appendChild(el);
     this.el = el;
     el.addEventListener('click', e => {
@@ -1777,7 +1778,8 @@ const Lightbox = {
     this.onKey = e => {
       if ($('.backdrop')) return;
       const k = { Escape: () => this.close(), ArrowLeft: () => this.go(-1), ArrowRight: () => this.go(1),
-        Delete: () => this.act('trash'), F2: () => this.act('rename'), Enter: () => this.act('open') }[e.key];
+        Enter: () => this.act('open'),
+        ...(hooks.onPick ? { ' ': () => this.act('pick'), Delete: () => {} } : { Delete: () => this.act('trash'), F2: () => this.act('rename') }) }[e.key];
       if (k) { e.preventDefault(); e.stopPropagation(); k(); }
     };
     document.addEventListener('keydown', this.onKey, true);
@@ -1793,6 +1795,12 @@ const Lightbox = {
       + `<button class="nav-btn l">${icon('left')}</button><button class="nav-btn r">${icon('right')}</button>`;
     [-1, 1, 2].forEach(o => { const n = this.list[this.i + o]; if (n && !n.video) new Image().src = U.preview(n.path, n.m); });
     if (this.hooks.onIndex) this.hooks.onIndex(this.i);
+    this.renderPick();
+  },
+  renderPick() {
+    const b = $('[data-a="pick"]', this.el);
+    if (b) $('span', b).textContent = this.hooks.picked(this.i) ? 'Choisie' : 'Choisir';
+    if (b) b.classList.toggle('primary', this.hooks.picked(this.i));
   },
   go(d) { const j = this.i + d; if (j >= 0 && j < this.list.length) { this.i = j; this.render(); } },
   async act(a) {
@@ -1801,6 +1809,8 @@ const Lightbox = {
     if (!m) return;
     if (a === 'open') openPath(m.path);
     else if (a === 'reveal') openPath(m.path, true);
+    else if (a === 'pick') { this.hooks.onPick(this.i); this.renderPick(); }
+    else if (this.hooks.onPick) return;
     else if (a === 'rename') { await this.hooks.onRename(this.i).catch(failed); this.render(); }
     else if (a === 'trash') {
       const stage = $('.lb-stage video', this.el);
@@ -1819,13 +1829,257 @@ const Lightbox = {
     document.removeEventListener('keydown', this.onKey, true);
     this.el.remove();
     this.el = null;
-    $('#vw-grid').focus({ preventScroll: true });
+    $(this.hooks.onPick ? '#wa-grid' : '#vw-grid').focus({ preventScroll: true });
   },
 };
 
 // ============================================================ settings / log / import
 
 // id, name, swatch colours (bg, panel, accent, accent-2) — the CSS lives in app.css
+// ====================================================================== 5. WhatsApp
+// Received photos only. The page sends ids; who sent what stays on the server.
+const WhatsApp = {
+  loaded: false, items: [], chats: [], senders: {}, folders: [], target: null, chat: null, sender: null,
+  list: [], sel: new Set(), anchor: -1, cur: -1,
+
+  init() {
+    $('#wa-settings').onclick = () => openSettings().catch(failed);
+    $('#wa-ffilter').addEventListener('input', () => this.renderFolders());
+    $('#wa-ffilter').addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const f = $('#wa-folders .folder');
+      if (f) this.pickFolder(+f.dataset.i).catch(failed);
+    });
+    $('#wa-cfilter').addEventListener('input', () => this.renderChats());
+    $('#wa-folders').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickFolder(+f.dataset.i).catch(failed); });
+    $('#wa-chats').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickChat(f.dataset.c); });
+    $('#wa-senders').addEventListener('click', e => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      this.sender = c.dataset.s === this.sender ? null : c.dataset.s || null;
+      this.render();
+      $('#wa-grid').scrollTop = 0;
+    });
+    ['#wa-from', '#wa-to'].forEach(s => { $(s).onchange = () => this.render(); });
+    $('#wa-alldates').onclick = () => { $('#wa-from').value = $('#wa-to').value = ''; this.render(); };
+    const hide = $('#wa-hide');
+    hide.checked = S.ui.waHide !== false;
+    hide.onchange = () => { uiSet('waHide', hide.checked); this.render(); };
+    const size = $('#wa-size'), grid = $('#wa-grid');
+    size.value = S.ui.waTile || 150;
+    grid.style.setProperty('--tile', `${size.value}px`);
+    size.oninput = () => { grid.style.setProperty('--tile', `${size.value}px`); uiSet('waTile', +size.value); };
+    $('#wa-reload').onclick = e => busy(e.currentTarget, () => this.load(true));
+    $('#wa-none').onclick = () => { this.sel.clear(); this.updateSel(); };
+    $('#wa-copy').onclick = e => busy(e.currentTarget, () => this.copy());
+    grid.addEventListener('mousedown', e => { if (e.target.closest('.tile') && e.shiftKey) e.preventDefault(); });
+    grid.addEventListener('click', e => this.gridClick(e));
+    grid.addEventListener('dblclick', e => { const t = e.target.closest('.tile'); if (t) this.lightbox(+t.dataset.i); });
+    grid.addEventListener('contextmenu', e => {
+      const t = e.target.closest('.tile');
+      if (!t) return;
+      const m = this.list[+t.dataset.i];
+      menu(e, [
+        { label: 'Afficher', icon: 'images', action: () => this.lightbox(+t.dataset.i) },
+        { label: 'Ouvrir', icon: 'external', action: () => openPath(m.path) },
+        { label: 'Afficher dans l’Explorateur', icon: 'folder', action: () => openPath(m.path, true) },
+        { label: 'Nommer l’expéditeur…', icon: 'rename', action: () => this.rename(m.sender).catch(failed) },
+      ]);
+    });
+    grid.addEventListener('keydown', e => {
+      if ((e.key === 'a' || e.key === 'A') && e.ctrlKey) { e.preventDefault(); this.list.forEach(m => this.sel.add(m.id)); this.updateSel(); }
+      else if (e.key === 'Escape') { this.sel.clear(); this.updateSel(); }
+    });
+  },
+
+  enter() { if (!this.loaded) this.load().catch(failed); },
+
+  async load(refresh = false) {
+    this.loaded = true;
+    try {
+      const [d, f] = await Task.run('Lecture de la sauvegarde WhatsApp', () => Promise.all([
+        api('/api/wa' + (refresh ? '?refresh=1' : '')), api('/api/wa/folders')]));
+      Object.assign(this, { items: d.items, chats: d.chats, senders: d.senders, folders: f.folders });
+      if (this.target) this.target = f.folders.find(x => x.year === this.target.year && x.name === this.target.name) || null;
+      const ids = new Set(d.items.map(m => m.id));
+      this.sel.forEach(id => { if (!ids.has(id)) this.sel.delete(id); });
+      $('#wa-error').classList.add('hidden');
+      $('#wa-layout').classList.remove('hidden');
+      const day = d.backup.slice(0, 10).split('-').reverse().join('/');
+      $('#wa-reload').title = `Sauvegarde du ${day} — relire`;
+    } catch (e) {
+      this.loaded = false;
+      $('#wa-error p').textContent = e.message;
+      $('#wa-error').classList.remove('hidden');
+      $('#wa-layout').classList.add('hidden');
+      return;
+    }
+    this.renderFolders();
+    this.render();
+  },
+
+  // name of the sub-folder; empty while the sender is only known by a number
+  label(s) { const p = this.senders[s] || {}; return p.folder || p.name || '?'; },
+
+  async pickFolder(i) {
+    const f = this.folders[i];
+    this.target = f;
+    this.renderFolders();
+    const r = await api('/api/wa/range?' + qs({ year: f.year, folder: f.name }));
+    if (this.target !== f) return;
+    if (r.first) {
+      // people send their photos during the trip and in the days after it
+      const to = new Date(`${r.last}T00:00:00Z`);
+      to.setUTCDate(to.getUTCDate() + 15);
+      $('#wa-from').value = r.first;
+      $('#wa-to').value = to.toISOString().slice(0, 10);
+    }
+    this.render();
+  },
+
+  pickChat(c) {
+    this.chat = c === '' ? null : c;
+    this.sender = null;
+    this.render();
+    $('#wa-grid').scrollTop = 0;
+  },
+
+  inPeriod() {
+    const a = $('#wa-from').value, b = $('#wa-to').value;
+    const lo = a ? new Date(`${a}T00:00:00`).getTime() / 1000 : -Infinity;
+    const hi = b ? new Date(`${b}T23:59:59`).getTime() / 1000 : Infinity;
+    const hide = $('#wa-hide').checked;
+    return this.items.filter(m => m.ts >= lo && m.ts <= hi && !(hide && m.there));
+  },
+
+  renderFolders() {
+    const q = norm($('#wa-ffilter').value.trim());
+    let year = '';
+    $('#wa-folders').innerHTML = this.folders.map((f, i) => {
+      if (q && !norm(f.name).includes(q)) return '';
+      const head = f.year !== year ? `<div class="yr">${f.year}</div>` : '';
+      year = f.year;
+      return `${head}<div class="folder ${f === this.target ? 'hl' : ''}" data-i="${i}" title="${esc(f.name)}"><i style="background:${hue(f.hue)}"></i><span>${esc(f.name)}</span></div>`;
+    }).join('') || '<div class="empty">Aucun dossier</div>';
+  },
+
+  renderChats(period = this.inPeriod()) {
+    const count = new Map();
+    period.forEach(m => count.set(m.chat, (count.get(m.chat) || 0) + 1));
+    const q = norm($('#wa-cfilter').value.trim());
+    const rows = this.chats.map(c => ({ ...c, n: count.get(c.id) || 0 }))
+      .filter(c => (!q || norm(c.name).includes(q)) && (c.n || q || String(c.id) === this.chat))
+      .sort((a, b) => b.n - a.n || collator.compare(a.name, b.name));
+    $('#wa-chats').innerHTML = `<div class="folder ${this.chat == null ? 'hl' : ''}" data-c=""><span>Toutes</span><small>${period.length}</small></div>`
+      + rows.map(c => `<div class="folder ${String(c.id) === this.chat ? 'hl' : ''} ${c.n ? '' : 'empty-chat'}" data-c="${esc(c.id)}" title="${esc(c.name)}"><span>${c.group ? '👥 ' : ''}${esc(c.name)}</span><small>${c.n}</small></div>`).join('');
+  },
+
+  render() {
+    const period = this.inPeriod();
+    this.renderChats(period);
+    const mine = this.chat == null ? period : period.filter(m => String(m.chat) === this.chat);
+    const count = new Map();
+    mine.forEach(m => count.set(m.sender, (count.get(m.sender) || 0) + 1));
+    const who = [...count.keys()].sort((a, b) => count.get(b) - count.get(a));
+    if (this.sender && !count.has(this.sender)) this.sender = null;
+    $('#wa-senders').innerHTML = who.length < 2 ? '' : `<span class="chip plain c-muted ${this.sender ? '' : 'on'}" data-s="">Tout le monde · ${mine.length}</span>`
+      + who.map(s => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'} ${s === this.sender ? 'on' : ''}" data-s="${esc(s)}">${esc(this.label(s))} · ${count.get(s)}</span>`).join('');
+    this.list = [];
+    this.anchor = this.cur = -1;
+    let html = '';
+    for (const s of this.sender ? [this.sender] : who) {
+      const p = this.senders[s];
+      html += `<div class="wa-group" data-s="${esc(s)}">${icon('folder')}<b>${esc(this.label(s))}</b><span class="hint">${p.folder && p.folder !== p.name ? `${esc(p.name)} · ` : ''}${plural(count.get(s), 'fichier')}</span>
+        <button class="btn sm ${p.folder ? 'ghost' : 'primary'}" data-a="name">${icon('rename')}${p.folder ? 'Renommer' : 'Qui est-ce ?'}</button><span class="spacer"></span>
+        <button class="btn sm ghost" data-a="all">Tout choisir</button></div>`;
+      for (const m of mine) {
+        if (m.sender !== s) continue;
+        const i = this.list.push(m) - 1;
+        html += `<div class="tile" data-i="${i}" title="${esc(`${m.name}\n${m.dt}`)}">
+          <div class="ph"><img loading="lazy" decoding="async" alt="" src="${U.thumb(m.path, m.m)}" onload="this.classList.add('ok')"></div>
+          <div class="cap">${esc(m.dt)}</div><span class="tick">${icon('check')}</span>${m.video ? `<span class="play">${icon('play')}</span>` : ''}
+          ${m.there ? `<span class="there" title="${esc(m.there)}">✓ ${esc(m.there.split('\\').pop())}</span>` : ''}</div>`;
+      }
+    }
+    $('#wa-grid').innerHTML = html || '<div class="hint" style="padding:30px;grid-column:1/-1">Aucune photo reçue sur cette période.</div>';
+    this.updateSel();
+  },
+
+  updateSel() {
+    $$('#wa-grid .tile').forEach(t => t.classList.toggle('sel', this.sel.has(this.list[+t.dataset.i].id)));
+    // the selection survives a change of conversation or period: count all of it
+    const by = new Map();
+    this.items.forEach(m => { if (this.sel.has(m.id)) by.set(m.sender, (by.get(m.sender) || 0) + 1); });
+    $('#wa-plan').innerHTML = !this.sel.size ? '<span class="hint">Clique sur les photos à copier, double-clic pour les voir en grand. Les originaux restent dans WhatsApp.</span>'
+      : `${this.target ? `<b>${esc(this.target.name)}</b>` : '<span class="lvl-diff">Choisis un dossier à gauche</span>'}${icon('right')}`
+        + [...by].map(([s, n]) => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'}">${esc(this.label(s))} · ${n}</span>`).join('');
+    const b = $('#wa-copy');
+    b.disabled = !this.sel.size || !this.target;
+    $('span', b).textContent = this.sel.size ? `Copier ${this.sel.size}` : 'Copier';
+    $('#wa-none').disabled = !this.sel.size;
+  },
+
+  toggle(i) {
+    const id = this.list[i].id;
+    if (this.sel.has(id)) this.sel.delete(id); else this.sel.add(id);
+  },
+
+  gridClick(e) {
+    const g = e.target.closest('.wa-group [data-a]');
+    if (g) {
+      const s = g.closest('.wa-group').dataset.s;
+      if (g.dataset.a === 'name') return void this.rename(s).catch(failed);
+      const all = this.list.filter(m => m.sender === s), on = all.every(m => this.sel.has(m.id));
+      all.forEach(m => (on ? this.sel.delete(m.id) : this.sel.add(m.id)));
+      return this.updateSel();
+    }
+    const t = e.target.closest('.tile');
+    if (!t) return;
+    const i = +t.dataset.i;
+    if (e.shiftKey && this.anchor >= 0) {
+      for (let k = Math.min(this.anchor, i); k <= Math.max(this.anchor, i); k++) this.sel.add(this.list[k].id);
+    } else this.toggle(i);
+    this.anchor = i;
+    this.updateSel();
+  },
+
+  lightbox(i) {
+    Lightbox.open(this.list, i, {
+      picked: k => this.sel.has(this.list[k].id),
+      onPick: k => { this.toggle(k); this.updateSel(); },
+    });
+  },
+
+  async rename(s) {
+    const p = this.senders[s];
+    const name = await promptDlg('Qui est-ce ?', `Nom du sous-dossier pour ${p.name}`, p.folder, { ok: 'Enregistrer', stem: false });
+    if (!name) return false;
+    p.folder = (await api('/api/wa/name', { sender: s, name })).folder;
+    const top = $('#wa-grid').scrollTop;
+    this.render();
+    $('#wa-grid').scrollTop = top;
+    return true;
+  },
+
+  async copy() {
+    const f = this.target, ids = [...this.sel];
+    if (!f || !ids.length) return;
+    // a phone number makes a poor folder name: ask once, it is remembered
+    for (const s of new Set(this.items.filter(m => this.sel.has(m.id)).map(m => m.sender))) {
+      if (!this.senders[s].folder && !await this.rename(s)) return;
+    }
+    const d = await Task.run('Copie WhatsApp', () => api('/api/wa/copy', { ids, year: f.year, folder: f.name }));
+    this.items.forEach(m => { if (d.there[m.id]) { m.there = d.there[m.id]; this.sel.delete(m.id); } });
+    const top = $('#wa-grid').scrollTop;
+    this.render();
+    $('#wa-grid').scrollTop = top;
+    Viewer.stale = true;
+    toast(`${plural(d.copied, 'photo copiée', 'photos copiées')} dans ${f.name}${d.already ? ` · ${d.already} déjà là` : ''}${d.errors ? ` · ${d.errors} en erreur (voir le journal)` : ''}`,
+      d.errors ? 'warn' : 'ok', 6000);
+  },
+};
+MODULES.wa = WhatsApp;
+
 // ====================================================================== camera clock (GoPro)
 // GoPro names carry the camera's own clock, often hours off. Each new batch is
 // shown to the user with the last offset prefilled; nothing is assumed silently.
@@ -2023,9 +2277,11 @@ async function openSettings(reason) {
       <div class="field"><label>Dossier Camera</label><div class="row"><input class="input" id="set-cam" value="${esc(st.camera_path)}"><button class="btn" data-browse="set-cam">Parcourir…</button></div></div>
       <div class="field" style="margin-top:12px"><label>Dossier pCloud</label><div class="row"><input class="input" id="set-pc" value="${esc(st.pcloud_root_raw)}" placeholder="${esc(st.pcloud_root)} (déduit de Camera)"><button class="btn" data-browse="set-pc">Parcourir…</button></div>
         <span class="help">Le dossier qui contient DCIM\\ et Pictures\\. Vide = déduit du dossier Camera.</span></div>
+      <div class="field" style="margin-top:12px"><label>Sauvegarde WhatsApp</label><div class="row"><input class="input" id="set-wa" value="${esc(st.whatsapp_path_raw)}" placeholder="${esc(st.whatsapp_path ? `${st.whatsapp_path} (trouvé tout seul)` : 'P:\\Whatsapp')}"><button class="btn" data-browse="set-wa">Parcourir…</button></div>
+        <span class="help">Le dossier qui contient Media\\ et Sauvegardes\\. Il est seulement lu, jamais modifié.</span></div>
       <label class="check" style="margin:12px 0"><input type="checkbox" id="set-auto" ${st.pcloud_autoimport ? 'checked' : ''}>Importer pCloud à l’ouverture (vide Pictures\\ et DCIM\\Screenshots / ScreenRecorder dans Camera)</label>
       <div class="status-grid">${row('ffmpeg', st.ffmpeg)}${row('ffprobe', st.ffprobe)}${row('Pillow', st.pil ? 'OK' : 'absent')}${row('HEIC', st.heif ? 'OK' : 'absent (pip install pillow-heif)')}${row('Doublons ignorés', String(st.ignored))}</div>`,
-    collect: bd => ({ camera_path: $('#set-cam', bd).value.trim(), pcloud_root: $('#set-pc', bd).value.trim(), pcloud_autoimport: $('#set-auto', bd).checked }),
+    collect: bd => ({ camera_path: $('#set-cam', bd).value.trim(), pcloud_root: $('#set-pc', bd).value.trim(), whatsapp_path: $('#set-wa', bd).value.trim(), pcloud_autoimport: $('#set-auto', bd).checked }),
     mount: bd => {
       $('[data-themes]', bd).onclick = async () => {
         await openThemes();
@@ -2042,6 +2298,10 @@ async function openSettings(reason) {
   const changed = ok.camera_path !== st.camera_path;
   S.state = await api('/api/config', ok);
   toast('Réglages enregistrés', 'ok');
+  if (S.state.whatsapp_path !== st.whatsapp_path) {
+    WhatsApp.loaded = false;
+    if (S.view === 'wa') WhatsApp.enter();
+  }
   if (changed) location.reload();
 }
 
@@ -2097,7 +2357,7 @@ async function boot() {
   }
   S.ui = S.state.ui || {};
   connectEvents();
-  Rename.init(); Dup.init(); Sort.init(); Viewer.init();
+  Rename.init(); Dup.init(); Sort.init(); Viewer.init(); WhatsApp.init();
   $$('.nav-item[data-view]').forEach(b => { b.onclick = () => show(b.dataset.view); });
   $('#btn-settings').onclick = () => openSettings().catch(failed);
   $('#btn-themes').onclick = () => openThemes().catch(failed);
@@ -2106,9 +2366,9 @@ async function boot() {
   $('#log-close').onclick = () => Log.toggle(false);
   $('#log-clear').onclick = () => { $('#log-pre').textContent = ''; };
   document.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.key >= '1' && e.key <= '4' && !$('.backdrop') && !$('#lightbox')) {
+    if (e.ctrlKey && e.key >= '1' && e.key <= '5' && !$('.backdrop') && !$('#lightbox')) {
       e.preventDefault();
-      show(['rename', 'dup', 'sort', 'viewer'][+e.key - 1]);
+      show(['rename', 'dup', 'sort', 'viewer', 'wa'][+e.key - 1]);
     }
   });
   // Delete works wherever the focus is in the tab (preview, buttons, compare panel…),

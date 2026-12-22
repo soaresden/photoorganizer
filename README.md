@@ -34,7 +34,7 @@ git clone https://github.com/soaresden/photoorganizer.git
 ```
 
 Puis **double-clic sur `TriPhoto.bat`**. Python 3 doit être installé ; le reste
-(Pillow, pillow-heif, send2trash) s'installe tout seul au premier lancement.
+(Pillow, pillow-heif, send2trash, cryptography) s'installe tout seul au premier lancement.
 Fermer la fenêtre arrête le serveur.
 
 | Commande | Effet |
@@ -46,7 +46,7 @@ Fermer la fenêtre arrête le serveur.
 Pour les aperçus vidéo, installer ffmpeg (`winget install Gyan.FFmpeg`) ou
 indiquer son dossier dans les Réglages. Sans lui, tout le reste fonctionne.
 
-### Les quatre onglets
+### Les cinq onglets
 
 | | Onglet | Rôle |
 |---|---|---|
@@ -54,6 +54,7 @@ indiquer son dossier dans les Réglages. Sans lui, tout le reste fonctionne.
 | 2 | **Doublons** | Détecte les doublons de nom, de suffixe (`_1`, `(1)`, `- Copie`…) et les compare sur leur contenu |
 | 3 | **Tri des médias** | Assigne chaque fichier en vrac à un dossier, avec aperçu, lecture vidéo et filtre au clavier |
 | 4 | **Visualiseur** | Années → dossiers → vignettes, frise chronologique, visionneuse plein écran |
+| 5 | **WhatsApp** | Copie les photos reçues dans un dossier d'événement, un sous-dossier par expéditeur |
 
 Doublons et Tri travaillent sur trois périmètres au choix : **Camera** (dossiers
 d'événements), **Screenshots** et **ScreenRecorder** (les viviers
@@ -63,6 +64,23 @@ d'événements), **Screenshots** et **ScreenRecorder** (les viviers
 passe au fichier suivant. Rien ne bouge avant « Appliquer ».
 
 ![Tri des médias](docs/screenshots/sort.png)
+
+**WhatsApp** — on choisit le dossier de l'événement (les dates se règlent
+toutes seules sur la période), on clique sur les photos, « Copier » : celles de
+JB vont dans `2026-03 Martinique\JB\`. Un expéditeur connu seulement par son
+numéro se nomme une fois. La sauvegarde n'est jamais modifiée, et une photo déjà
+présente n'est pas recopiée. Il faut une sauvegarde WhatsApp chiffrée
+(`crypt15`) sur le disque, dont le dossier s'indique dans les Réglages :
+
+```
+Whatsapp\Media\WhatsApp Images\…
+Whatsapp\Sauvegardes\AAAA-MM-JJ_HHMM\Databases\msgstore.db.crypt15
+Whatsapp\Lecteur\cle.protegee     clé de sauvegarde, protégée par Windows (DPAPI)
+Whatsapp\Lecteur\contacts.txt     carnet d'adresses (facultatif)
+```
+
+La base est déchiffrée en mémoire : ni la clé ni les messages ne sont écrits
+ou envoyés où que ce soit. Python 3.11 ou plus récent.
 
 **Doublons** — la différence entre les deux chemins est surlignée, et le verdict
 vient du contenu : ici deux photos portent le même nom mais n'ont rien à voir.
@@ -106,7 +124,7 @@ mauvaise année sont repérés.
 
 | Touche | Action |
 |---|---|
-| `Ctrl` + `1`…`4` | changer d'onglet |
+| `Ctrl` + `1`…`5` | changer d'onglet |
 | lettre (Tri) | filtrer les dossiers ; `↑` `↓` `Entrée` pour assigner |
 | `Suppr` | corbeille, tout de suite, où que soit le curseur (même dans le filtre des dossiers). Dans Doublons : la **mauvaise** copie — la Copie 2, ou la Copie 1 si c'est elle qui est vide |
 | `Maj` + `Suppr` | corbeille de la Copie 1 (Doublons) |
@@ -169,7 +187,7 @@ server. Options: `-NoImport` (leave pCloud alone), `-Browser` (default
 browser), `-Shortcut` (desktop shortcut). Video previews need ffmpeg
 (`winget install Gyan.FFmpeg`).
 
-### The four tabs
+### The five tabs
 
 | | Tab | Purpose |
 |---|---|---|
@@ -177,8 +195,13 @@ browser), `-Shortcut` (desktop shortcut). Video previews need ffmpeg
 | 2 | **Duplicates** | Finds name, suffix (`_1`, `(1)`, `- Copy`…) duplicates and compares their content |
 | 3 | **Sorting** | Assigns loose files to folders, with preview, video playback and keyboard filter |
 | 4 | **Viewer** | Years → folders → thumbnails, timeline, full-screen lightbox |
+| 5 | **WhatsApp** | Copies received photos into an event folder, one sub-folder per sender |
 
 Screenshots of each tab and of the themes are in the French section above.
+
+WhatsApp needs a local encrypted backup (`crypt15`, layout shown in the French
+section; set its folder in the settings). It is decrypted in memory only and
+never modified. Python 3.11+.
 
 GoPro clocks drift: for each new batch of `GOPRO_…` files TriPhoto asks for the
 real time of the first shot of each day, prefilled with the last confirmed
@@ -197,7 +220,7 @@ Duplicates and Sorting work on three scopes: **Camera**, **Screenshots** and
 
 ### Shortcuts
 
-`Ctrl+1…4` tabs · type a letter in Sorting to filter folders, `↑ ↓ Enter` to
+`Ctrl+1…5` tabs · type a letter in Sorting to filter folders, `↑ ↓ Enter` to
 assign · `Delete` recycles right away, wherever the focus is (in Duplicates:
 the bad copy — Copy 2, or Copy 1 when it is the empty one) · `Shift+Delete`
 recycles Copy 1 · `F2` renames · right-click for more. 46 colour themes

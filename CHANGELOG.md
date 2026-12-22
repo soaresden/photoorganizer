@@ -6,6 +6,18 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.4.0] — 2026-12-22
+
+### ✨ Ajouté / Added
+- **Onglet WhatsApp** : copie les photos et vidéos reçues dans un dossier
+  d'événement existant, un sous-dossier par expéditeur. Filtre par période
+  (réglée sur les dates du dossier choisi), conversation et expéditeur ; les
+  photos déjà rangées dans Camera sont repérées. Chemin de la sauvegarde dans
+  les Réglages. La sauvegarde est seulement lue, déchiffrée en mémoire.
+  / **WhatsApp tab**: copies received media into an event folder, one
+  sub-folder per sender; the backup is read-only.
+- Nouvelle dépendance `cryptography`, installée au lancement si absente.
+
 ## [v7.3.0] — 2026-11-16
 
 ### ✨ Ajouté / Added

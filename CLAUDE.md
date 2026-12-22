@@ -13,6 +13,7 @@ TriPhoto.bat → TriPhoto.ps1   trouve Python, installe les deps, lance pythonw
                               ouvre Edge --app (profil %LOCALAPPDATA%\TriPhoto\AppWindow)
 triphoto/core.py              logique pure, aucun effet de bord à l'import
 triphoto/server.py            App (état + verrous) + handler HTTP, API JSON, SSE
+triphoto/whatsapp.py          lecture de la sauvegarde WhatsApp (qui a envoyé quoi)
 triphoto/web/                 index.html · app.css · app.js (vanilla, sans build)
 ```
 
@@ -59,7 +60,7 @@ P:\AutoUpload\Xiaomi 2407FPN8EG\        <- racine pCloud (config: pcloud_root)
 └── Pictures\                           <- racine vidée, sous-dossiers INTOUCHÉS
 ```
 
-## Les 4 onglets
+## Les 5 onglets
 
 1. **Renommage** — normalise les noms de dossiers d'événements
 2. **Doublons** — détection + comparaison de contenu, radios de périmètre
@@ -67,6 +68,7 @@ P:\AutoUpload\Xiaomi 2407FPN8EG\        <- racine pCloud (config: pcloud_root)
 3. **Tri des médias** — assignation fichier → dossier, radios de source
    (mêmes trois)
 4. **Visualiseur** — années → dossiers → vignettes + frise chronologique
+5. **WhatsApp** — photos reçues → copie dans `<événement>\<expéditeur>\`
 
 ## Invariants à ne pas casser
 
@@ -147,6 +149,19 @@ Chrome décalait la vue de 70 px à l'ouverture.
   (`compare_gen`) : un nouveau scan annule l'ancien sans `join`.
 - Scores, progression et journal arrivent au client par SSE (`/api/events`).
 
+### 8. WhatsApp : la sauvegarde est en lecture seule, et rien n'en sort
+
+- On **copie** (`core.safe_copy`), on ne déplace jamais. `App.readable()` ouvre
+  `Media\` aux vignettes et aperçus ; tout ce qui renomme ou supprime garde
+  `App.allowed()`, qui ne le connaît pas. Ne pas fusionner les deux.
+- La clé (`Lecteur\cle.protegee`, DPAPI) et la base restent en mémoire : ne
+  jamais les écrire, les journaliser ni les afficher. Numéros et noms donnés
+  aux expéditeurs vivent dans la config (`whatsapp_names`), ignorée par git.
+- Une photo déjà dans l'événement est reconnue à son **contenu**, pas à son nom :
+  une copie renommée `_1` était recopiée à chaque passage.
+- Tester avec une fausse sauvegarde chiffrée, jamais de vraies données dans le
+  dépôt (public).
+
 ## Points d'entrée utiles
 
 | Sujet | Où |
@@ -159,11 +174,13 @@ Chrome décalait la vue de 70 px à l'ouverture.
 | Comparaison de contenu | `core.fingerprint`, `compare_fingerprints`, `verdict_for` |
 | Surlignage des différences | `core.diff_path_html` (classes `d-same` / `d-hot` / `d-sep`) |
 | Vignettes, aperçus, images vidéo | `core.thumbnail_file`, `preview_bytes`, `grab_one_shot` |
+| WhatsApp | `whatsapp.Archive` · `App.wa_load`, `api_wa*` · `WhatsApp` dans `app.js` |
 | Frise chronologique | `Timeline`, `timelineTicks` dans `app.js` |
 | Tableau virtualisé | `VTable` dans `app.js` |
 
 Config dans `triphoto_config.json` : `camera_path`, `pcloud_root`,
-`pcloud_autoimport`, `ffmpeg_dir`, `ui` (colonnes, tris, splitters).
+`pcloud_autoimport`, `ffmpeg_dir`, `whatsapp_path` (vide = `<lecteur>:\Whatsapp`
+s'il existe), `whatsapp_names`, `ui` (colonnes, tris, splitters).
 
 ### Heure des GoPro
 

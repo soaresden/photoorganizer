@@ -33,6 +33,7 @@
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8.5 19Z"/><path d="M8.5 11h7M8.5 14h4.5"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/><circle cx="17" cy="11" r="1.2"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2.5v3M8 2.5v3M3 10h18"/></symbol>
 </svg>
@@ -47,6 +48,7 @@
     <button class="nav-item" data-view="dup"><svg class="i"><use href="#i-copy"/></svg><span class="lbl">Doublons</span><span class="badge" id="b-dup"></span></button>
     <button class="nav-item" data-view="sort"><svg class="i"><use href="#i-sort"/></svg><span class="lbl">Tri des médias</span><span class="badge" id="b-sort"></span></button>
     <button class="nav-item" data-view="viewer"><svg class="i"><use href="#i-images"/></svg><span class="lbl">Visualiseur</span></button>
+    <button class="nav-item" data-view="wa"><svg class="i"><use href="#i-chat"/></svg><span class="lbl">WhatsApp</span></button>
     <div class="sep"></div>
     <div class="foot">
       <button class="nav-item" id="btn-import"><svg class="i"><use href="#i-cloud"/></svg><span class="lbl">Importer pCloud</span></button>
@@ -157,6 +159,41 @@
     </section>
 
     <!-- 4. Viewer -->
+    <section class="view" id="view-wa">
+      <div class="wa-error hidden" id="wa-error"><p></p><button class="btn primary" id="wa-settings">Ouvrir les Réglages</button></div>
+      <div class="wa-layout" id="wa-layout">
+        <div class="wa-side">
+          <div class="card panel">
+            <div class="panel-head">1 · Ranger dans</div>
+            <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-ffilter" placeholder="Martinique…" autocomplete="off" spellcheck="false"></div>
+            <div class="folders" id="wa-folders"></div>
+          </div>
+          <div class="card panel">
+            <div class="panel-head">2 · Conversation</div>
+            <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-cfilter" placeholder="Groupe ou contact…" autocomplete="off" spellcheck="false"></div>
+            <div class="folders" id="wa-chats"></div>
+          </div>
+        </div>
+        <div class="card gallery">
+          <div class="panel-head">
+            <span>Du</span><input type="date" class="input wa-date" id="wa-from"><span>au</span><input type="date" class="input wa-date" id="wa-to">
+            <button class="btn sm ghost" id="wa-alldates">Toutes les dates</button>
+            <span class="spacer"></span>
+            <label class="check" title="Masque les photos dont une copie identique (nom et taille) est déjà dans Camera"><input type="checkbox" id="wa-hide">Masquer les déjà rangées</label>
+            <input type="range" class="range wa-size" id="wa-size" min="100" max="320" step="10" title="Taille des vignettes">
+            <button class="btn sm ghost" id="wa-reload" title="Relire la sauvegarde"><svg class="i"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div class="wa-senders" id="wa-senders"></div>
+          <div class="grid" id="wa-grid" tabindex="0"></div>
+          <div class="wa-foot">
+            <div class="wa-plan" id="wa-plan"></div>
+            <button class="btn ghost" id="wa-none">Désélectionner</button>
+            <button class="btn primary" id="wa-copy" disabled><svg class="i"><use href="#i-copy"/></svg><span>Copier</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="view" id="view-viewer">
       <div class="viewer-layout">
         <div class="card years" id="vw-years"></div>

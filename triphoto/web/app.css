@@ -392,8 +392,36 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; backg
 .gallery .check { white-space: nowrap; }
 @media (max-width: 1100px) {
   .viewer-layout { grid-template-columns: 84px 200px 1fr; gap: 8px; }
+  .wa-layout { grid-template-columns: 210px 1fr; gap: 8px; }
   .year { padding: 6px 7px; }
 }
+
+/* ---------- WhatsApp tab ---------- */
+.wa-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; gap: 10px; }
+.wa-layout.hidden, .wa-error.hidden { display: none; }
+.wa-side { display: grid; grid-template-rows: 2fr 3fr; gap: 10px; min-height: 0; }
+.wa-side .panel { display: flex; flex-direction: column; }
+.wa-side .folder.empty-chat { opacity: .45; }
+.wa-side .yr { padding: 8px 9px 3px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.wa-date { width: 132px; height: 30px; }
+.wa-size { width: 74px; }
+.wa-senders { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; max-height: 92px; overflow: auto; }
+.wa-senders .chip { cursor: pointer; height: 25px; border: 1px solid transparent; }
+.wa-senders .chip.on { border-color: currentColor; }
+.wa-group { grid-column: 1 / -1; position: sticky; top: -4px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 4px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+.wa-group svg { width: 15px; height: 15px; }
+.wa-group b { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group .spacer { flex: 1; }
+.tile .tick { position: absolute; top: 10px; left: 10px; width: 24px; height: 24px; border-radius: 50%; display: none; place-items: center;
+  background: var(--accent); color: var(--on-accent); }
+.tile .tick svg { width: 14px; height: 14px; }
+.tile.sel .tick { display: grid; }
+.tile .there { position: absolute; left: 10px; right: 10px; bottom: 32px; padding: 2px 6px; border-radius: 5px; font-size: 10.5px;
+  background: rgba(0, 0, 0, .68); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-foot { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.wa-plan { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 60px; overflow: auto; color: var(--text-2); }
+.wa-error { margin: auto; text-align: center; max-width: 460px; }
 
 /* =====================================================================
    Themes — each one only redefines tokens (+ a few decorative touches).

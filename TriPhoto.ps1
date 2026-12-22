@@ -53,7 +53,7 @@ function Get-RunningPort {
 function Find-Python {
     # One interpreter start does both jobs: print the real path (pythonw sits next
     # to it) and tell whether the dependencies import. Returns @(path, depsOk).
-    $probe = "import sys; print(sys.executable)`ntry:`n import PIL, pillow_heif, send2trash; print('deps-ok')`nexcept ImportError: pass"
+    $probe = "import sys; print(sys.executable)`ntry:`n import PIL, pillow_heif, send2trash, cryptography; print('deps-ok')`nexcept ImportError: pass"
     foreach ($name in @('python', 'py')) {
         $cmd = Get-Command $name -ErrorAction SilentlyContinue
         if (-not $cmd) { continue }
