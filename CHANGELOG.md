@@ -6,6 +6,12 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.6.1] — 2026-12-22
+
+### 🔧 Modifié / Changed
+- WhatsApp : groupes et personnes dans deux sections séparées, qui se replient.
+  / Groups and people are listed in two separate, foldable sections.
+
 ## [v7.6.0] — 2026-12-22
 
 ### ✨ Ajouté / Added

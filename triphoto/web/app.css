@@ -403,6 +403,13 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; backg
 .wa-layout .folder.wa-done span { color: var(--muted); }
 .wa-layout .folder.wa-done small { color: var(--ok); }
 .wa-layout .yr { padding: 8px 9px 3px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.wa-sec { position: sticky; top: 0; z-index: 1; width: 100%; display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 7px 9px 6px 4px;
+  border: 0; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 650; cursor: pointer; text-align: left; }
+.wa-sec:hover { color: var(--text); }
+.wa-sec span { flex: 1; }
+.wa-sec small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.wa-sec svg { width: 13px; height: 13px; transform: rotate(90deg); transition: transform .15s; }
+.wa-sec.shut svg { transform: none; }
 .wa-note { padding: 8px 12px; border-top: 1px solid var(--line); }
 .wa-note:empty { display: none; }
 .wa-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

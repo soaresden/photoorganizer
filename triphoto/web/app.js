@@ -1857,6 +1857,14 @@ const WhatsApp = {
     });
     $('#wa-cfilter').addEventListener('input', () => this.renderChats());
     $('#wa-folders').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickFolder(+f.dataset.i); });
+    $('#wa-chats').addEventListener('click', e => {
+      const h = e.target.closest('.wa-sec');
+      if (!h) return;
+      const fold = { ...(S.ui.waFold || {}) };
+      fold[h.dataset.k] = !fold[h.dataset.k];
+      uiSet('waFold', fold);
+      this.renderChats();
+    });
     $('#wa-chats').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickChat(f.dataset.c); });
     $('#wa-senders').addEventListener('click', e => {
       const c = e.target.closest('.chip');
@@ -2008,7 +2016,14 @@ const WhatsApp = {
     const row = (id, name, s, on) => `<div class="folder ${on ? 'hl' : ''} ${s.todo ? '' : 'wa-done'}" data-c="${esc(id)}" title="${esc(`${name}\n${s.todo} à trier · ${plural(s.there, 'rangée')} · ${plural(s.skip, 'ignorée')}`)}"><span>${esc(name)}</span><small>${s.todo || '✓'}</small></div>`;
     const box = $('#wa-chats'), top = box.scrollTop;
     box.innerHTML = (q ? '' : row('', 'Toutes les conversations', all, this.chat === null))
-      + (rows.map(c => row(c.id, (c.group ? '👥 ' : '') + c.name, c.s, String(c.id) === this.chat)).join('') || '<div class="empty">Aucune conversation</div>');
+      + ([['groups', 'Groupes', c => c.group], ['people', 'Personnes', c => !c.group]].map(([k, title, test]) => {
+        const part = rows.filter(test);
+        if (!part.length) return '';
+        // a search must show its results even in a folded section
+        const shut = !q && (S.ui.waFold || {})[k], todo = part.reduce((n, c) => n + c.s.todo, 0);
+        return `<button class="wa-sec ${shut ? 'shut' : ''}" data-k="${k}" aria-expanded="${!shut}">${icon('right')}<span>${title} · ${part.length}</span><small>${todo || '✓'}</small></button>`
+          + (shut ? '' : part.map(c => row(c.id, c.name, c.s, String(c.id) === this.chat)).join(''));
+      }).join('') || '<div class="empty">Aucune conversation</div>');
     box.scrollTop = top;
   },
 
