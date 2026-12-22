@@ -65,10 +65,13 @@ passe au fichier suivant. Rien ne bouge avant « Appliquer ».
 
 ![Tri des médias](docs/screenshots/sort.png)
 
-**WhatsApp** — on choisit le dossier de l'événement (les dates se règlent
-toutes seules sur la période), on clique sur les photos, « Copier » : celles de
-JB vont dans `2026-03 Martinique\JB\`. Un expéditeur connu seulement par son
-numéro se nomme une fois. La sauvegarde n'est jamais modifiée, et une photo déjà
+**WhatsApp** — on part de la conversation : on clique sur les photos, puis sur le
+dossier où les ranger (ceux de la même période sont proposés en premier), et
+« Copier ». Celles de JB vont dans `2026-03 Martinique\JB\`. Un expéditeur connu
+seulement par son numéro se nomme une fois. Chaque conversation indique combien
+de photos restent **à trier** (✓ quand tout est rangé ou ignoré), et « Ignorer »
+écarte pour de bon celles qu'on ne veut pas ; elles restent visibles dans
+« Ignorées ». La sauvegarde n'est jamais modifiée, et une photo déjà
 présente n'est pas recopiée. Il faut une sauvegarde WhatsApp chiffrée
 (`crypt15`) sur le disque, dont le dossier s'indique dans les Réglages :
 
@@ -197,7 +200,7 @@ browser), `-Shortcut` (desktop shortcut). Video previews need ffmpeg
 | 2 | **Duplicates** | Finds name, suffix (`_1`, `(1)`, `- Copy`…) duplicates and compares their content |
 | 3 | **Sorting** | Assigns loose files to folders, with preview, video playback and keyboard filter |
 | 4 | **Viewer** | Years → folders → thumbnails, timeline, full-screen lightbox |
-| 5 | **WhatsApp** | Copies received photos into an event folder, one sub-folder per sender |
+| 5 | **WhatsApp** | From a conversation, copies received photos into an event folder, one sub-folder per sender; tracks what is left to sort |
 
 Screenshots of each tab and of the themes are in the French section above.
 

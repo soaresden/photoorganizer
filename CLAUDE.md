@@ -68,7 +68,7 @@ P:\AutoUpload\Xiaomi 2407FPN8EG\        <- racine pCloud (config: pcloud_root)
 3. **Tri des médias** — assignation fichier → dossier, radios de source
    (mêmes trois)
 4. **Visualiseur** — années → dossiers → vignettes + frise chronologique
-5. **WhatsApp** — photos reçues → copie dans `<événement>\<expéditeur>\`
+5. **WhatsApp** — conversation → photos reçues → copie dans `<événement>\<expéditeur>\`
 
 ## Invariants à ne pas casser
 
@@ -165,6 +165,12 @@ Chrome décalait la vue de 70 px à l'ouverture.
   Priorité des noms : `whatsapp_names`, carnet d'adresses, pseudo, numéro.
 - Une photo déjà dans l'événement est reconnue à son **contenu**, pas à son nom :
   une copie renommée `_1` était recopiée à chaque passage.
+- `triphoto_whatsapp.json` (`App.wa_state`, ignoré par git) : `ignored` (ids à ne plus
+  proposer, sans toucher aux fichiers) et `filed` (id → nom du fichier identique dans
+  Camera, sinon une photo rangée sous un autre nom reviendrait « à trier »). Ne jamais
+  en purger les ids absents : une sauvegarde incomplète ferait revenir les ignorées.
+- « Rangée » = même nom et même taille dans Camera, ou `filed`. Un clic sur une autre
+  conversation ou un autre état vide la sélection : rien d'invisible ne doit être copié.
 - Tester avec une fausse sauvegarde chiffrée, jamais de vraies données dans le
   dépôt (public).
 

@@ -28,6 +28,7 @@ CONFIG_FILE = os.path.join(DATA_DIR, 'triphoto_config.json')
 EDITS_FILE = os.path.join(DATA_DIR, 'triphoto_edits.json')
 IGNORE_FILE = os.path.join(DATA_DIR, 'triphoto_ignore.json')
 CLOCK_FILE = os.path.join(DATA_DIR, 'triphoto_clock.json')
+WHATSAPP_FILE = os.path.join(DATA_DIR, 'triphoto_whatsapp.json')
 EXCLUSION_FILE = os.path.join(DATA_DIR, 'FolderDoublonExclusion.txt')
 LOG_FILE = os.path.join(DATA_DIR, 'triphoto.log')
 

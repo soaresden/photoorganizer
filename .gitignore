@@ -42,6 +42,7 @@ triphoto_config.json
 triphoto_edits.json
 triphoto_ignore.json
 triphoto_clock.json
+triphoto_whatsapp.json
 
 # Test Data (don't commit personal photos)
 test_data/

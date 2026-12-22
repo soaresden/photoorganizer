@@ -1838,8 +1838,13 @@ const Lightbox = {
 // id, name, swatch colours (bg, panel, accent, accent-2) — the CSS lives in app.css
 // ====================================================================== 5. WhatsApp
 // Received photos only. The page sends ids; who sent what stays on the server.
+const WA_MODES = [['todo', 'À trier'], ['there', 'Rangées'], ['skip', 'Ignorées'], ['all', 'Toutes']];
+const waState = m => (m.there ? 'there' : m.skip ? 'skip' : 'todo');
+const waDay = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 const WhatsApp = {
-  loaded: false, items: [], chats: [], senders: {}, folders: [], target: null, chat: null, sender: null,
+  // chat: undefined = none chosen yet, null = all of them
+  loaded: false, items: [], chats: [], senders: {}, folders: [], target: null, chat: undefined, sender: null, mode: 'todo',
   list: [], sel: new Set(), anchor: -1, cur: -1,
 
   init() {
@@ -1848,10 +1853,10 @@ const WhatsApp = {
     $('#wa-ffilter').addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
       const f = $('#wa-folders .folder');
-      if (f) this.pickFolder(+f.dataset.i).catch(failed);
+      if (f) this.pickFolder(+f.dataset.i);
     });
     $('#wa-cfilter').addEventListener('input', () => this.renderChats());
-    $('#wa-folders').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickFolder(+f.dataset.i).catch(failed); });
+    $('#wa-folders').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickFolder(+f.dataset.i); });
     $('#wa-chats').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) this.pickChat(f.dataset.c); });
     $('#wa-senders').addEventListener('click', e => {
       const c = e.target.closest('.chip');
@@ -1862,16 +1867,24 @@ const WhatsApp = {
     });
     ['#wa-from', '#wa-to'].forEach(s => { $(s).onchange = () => this.render(); });
     $('#wa-alldates').onclick = () => { $('#wa-from').value = $('#wa-to').value = ''; this.render(); };
-    const hide = $('#wa-hide');
-    hide.checked = S.ui.waHide !== false;
-    hide.onchange = () => { uiSet('waHide', hide.checked); this.render(); };
+    $('#wa-mode').addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      this.mode = b.dataset.m;
+      this.sender = null;
+      // what is selected must stay in sight: "Ignorer" and "Copier" act on it
+      this.sel.clear();
+      this.render();
+      $('#wa-grid').scrollTop = 0;
+    });
     const size = $('#wa-size'), grid = $('#wa-grid');
     size.value = S.ui.waTile || 150;
     grid.style.setProperty('--tile', `${size.value}px`);
     size.oninput = () => { grid.style.setProperty('--tile', `${size.value}px`); uiSet('waTile', +size.value); };
     $('#wa-reload').onclick = e => busy(e.currentTarget, () => this.load(true));
     $('#wa-none').onclick = () => { this.sel.clear(); this.updateSel(); };
-    $('#wa-copy').onclick = e => busy(e.currentTarget, () => this.copy());
+    $('#wa-copy').onclick = e => busy(e.currentTarget, () => this.copy()).finally(() => this.updateSel());
+    $('#wa-ignore').onclick = e => busy(e.currentTarget, () => this.ignore([...this.sel], this.mode !== 'skip')).finally(() => this.updateSel());
     grid.addEventListener('mousedown', e => { if (e.target.closest('.tile') && e.shiftKey) e.preventDefault(); });
     grid.addEventListener('click', e => this.gridClick(e));
     grid.addEventListener('dblclick', e => { const t = e.target.closest('.tile'); if (t) this.lightbox(+t.dataset.i); });
@@ -1884,6 +1897,7 @@ const WhatsApp = {
         { label: 'Ouvrir', icon: 'external', action: () => openPath(m.path) },
         { label: 'Afficher dans l’Explorateur', icon: 'folder', action: () => openPath(m.path, true) },
         { label: 'Nommer l’expéditeur…', icon: 'rename', action: () => this.rename(m.sender).catch(failed) },
+        ...(m.there ? [] : [{ label: m.skip ? 'Ne plus ignorer' : 'Ignorer', icon: 'eyeoff', action: () => this.ignore([m.id], !m.skip).catch(failed) }]),
       ]);
     });
     grid.addEventListener('keydown', e => {
@@ -1897,16 +1911,17 @@ const WhatsApp = {
   async load(refresh = false) {
     this.loaded = true;
     try {
-      const [d, f] = await Task.run('Lecture de la sauvegarde WhatsApp', () => Promise.all([
-        api('/api/wa' + (refresh ? '?refresh=1' : '')), api('/api/wa/folders')]));
-      Object.assign(this, { items: d.items, chats: d.chats, senders: d.senders, folders: f.folders });
-      if (this.target) this.target = f.folders.find(x => x.year === this.target.year && x.name === this.target.name) || null;
+      const d = await Task.run('Lecture de la sauvegarde WhatsApp', () => api('/api/wa' + (refresh ? '?refresh=1' : '')));
+      Object.assign(this, { items: d.items, chats: d.chats, senders: d.senders, folders: d.folders });
+      this.items.forEach(m => { m.day = waDay(m.ts); });
+      if (this.target) this.target = d.folders.find(x => x.year === this.target.year && x.name === this.target.name) || null;
       const ids = new Set(d.items.map(m => m.id));
       this.sel.forEach(id => { if (!ids.has(id)) this.sel.delete(id); });
       $('#wa-error').classList.add('hidden');
       $('#wa-layout').classList.remove('hidden');
       const day = d.backup.slice(0, 10).split('-').reverse().join('/');
       $('#wa-reload').title = `Sauvegarde du ${day} — relire`;
+      $('#wa-note').textContent = d.missing ? `${plural(d.missing, 'photo citée', 'photos citées')} dans WhatsApp sans fichier dans la sauvegarde.` : '';
     } catch (e) {
       this.loaded = false;
       $('#wa-error p').textContent = e.message;
@@ -1914,7 +1929,6 @@ const WhatsApp = {
       $('#wa-layout').classList.add('hidden');
       return;
     }
-    this.renderFolders();
     this.render();
   },
 
@@ -1923,25 +1937,15 @@ const WhatsApp = {
 
   face(s) { const p = this.senders[s]; return p && p.av ? `<img class="wa-face" alt="" src="/avatar?${qs({ s, v: p.av })}">` : ''; },
 
-  async pickFolder(i) {
-    const f = this.folders[i];
-    this.target = f;
-    this.renderFolders();
-    const r = await api('/api/wa/range?' + qs({ year: f.year, folder: f.name }));
-    if (this.target !== f) return;
-    if (r.first) {
-      // people send their photos during the trip and in the days after it
-      const to = new Date(`${r.last}T00:00:00Z`);
-      to.setUTCDate(to.getUTCDate() + 15);
-      $('#wa-from').value = r.first;
-      $('#wa-to').value = to.toISOString().slice(0, 10);
-    }
-    this.render();
+  pickFolder(i) {
+    this.target = this.folders[i] === this.target ? null : this.folders[i];
+    this.updateSel();
   },
 
   pickChat(c) {
     this.chat = c === '' ? null : c;
-    this.sender = null;
+    this.sender = this.target = null;
+    this.sel.clear();
     this.render();
     $('#wa-grid').scrollTop = 0;
   },
@@ -1950,36 +1954,73 @@ const WhatsApp = {
     const a = $('#wa-from').value, b = $('#wa-to').value;
     const lo = a ? new Date(`${a}T00:00:00`).getTime() / 1000 : -Infinity;
     const hi = b ? new Date(`${b}T23:59:59`).getTime() / 1000 : Infinity;
-    const hide = $('#wa-hide').checked;
-    return this.items.filter(m => m.ts >= lo && m.ts <= hi && !(hide && m.there));
+    return this.items.filter(m => m.ts >= lo && m.ts <= hi);
+  },
+
+  // Folders whose period matches the photos. People send them during the trip and in the
+  // days after it, so later ones count less; a folder spanning months matches anything.
+  proposals(photos) {
+    const days = new Map(), fit = [];
+    photos.forEach(m => days.set(m.day, (days.get(m.day) || 0) + 1));
+    for (const f of this.folders) {
+      if (!f.first) continue;
+      const a = Date.parse(f.first), b = Date.parse(f.last);
+      let sum = 0;
+      for (const [d, n] of days) {
+        const late = (Date.parse(d) - b) / 864e5;
+        if (Date.parse(d) >= a && late <= 15) sum += n * (late <= 0 ? 1 : .8 * (1 - late / 16));
+      }
+      const mean = sum / photos.length;
+      if (mean > .2) fit.push({ f, score: mean * 30 / (30 + (b - a) / 864e5) });
+    }
+    return fit.sort((x, y) => y.score - x.score).slice(0, 5).map(x => x.f);
   },
 
   renderFolders() {
     const q = norm($('#wa-ffilter').value.trim());
     let year = '';
-    $('#wa-folders').innerHTML = this.folders.map((f, i) => {
+    const row = (f, i) => `<div class="folder ${f === this.target ? 'hl' : ''}" data-i="${i}" title="${esc(f.name)}"><i style="background:${hue(f.hue)}"></i><span>${esc(f.name)}</span></div>`;
+    const box = $('#wa-folders'), top = box.scrollTop;
+    const props = q || this.chat === undefined ? [] : this.proposals(this.sel.size ? this.items.filter(m => this.sel.has(m.id)) : this.list);
+    const head = props.length ? `<div class="yr">Même période</div>${props.map(f => row(f, this.folders.indexOf(f))).join('')}` : '';
+    box.innerHTML = head + this.folders.map((f, i) => {
       if (q && !norm(f.name).includes(q)) return '';
-      const head = f.year !== year ? `<div class="yr">${f.year}</div>` : '';
+      const sep = f.year !== year ? `<div class="yr">${f.year}</div>` : '';
       year = f.year;
-      return `${head}<div class="folder ${f === this.target ? 'hl' : ''}" data-i="${i}" title="${esc(f.name)}"><i style="background:${hue(f.hue)}"></i><span>${esc(f.name)}</span></div>`;
+      return sep + row(f, i);
     }).join('') || '<div class="empty">Aucun dossier</div>';
+    box.scrollTop = top;
   },
 
   renderChats(period = this.inPeriod()) {
-    const count = new Map();
-    period.forEach(m => count.set(m.chat, (count.get(m.chat) || 0) + 1));
+    const stat = new Map(), all = { there: 0, skip: 0, todo: 0, last: 0 };
+    period.forEach(m => {
+      if (!stat.has(m.chat)) stat.set(m.chat, { there: 0, skip: 0, todo: 0, last: 0 });
+      const c = stat.get(m.chat), k = waState(m);
+      c[k]++; all[k]++;
+      c.last = Math.max(c.last, m.ts);
+    });
     const q = norm($('#wa-cfilter').value.trim());
-    const rows = this.chats.map(c => ({ ...c, n: count.get(c.id) || 0 }))
-      .filter(c => (!q || norm(c.name).includes(q)) && (c.n || q || String(c.id) === this.chat))
-      .sort((a, b) => b.n - a.n || collator.compare(a.name, b.name));
-    $('#wa-chats').innerHTML = `<div class="folder ${this.chat == null ? 'hl' : ''}" data-c=""><span>Toutes</span><small>${period.length}</small></div>`
-      + rows.map(c => `<div class="folder ${String(c.id) === this.chat ? 'hl' : ''} ${c.n ? '' : 'empty-chat'}" data-c="${esc(c.id)}" title="${esc(c.name)}"><span>${c.group ? '👥 ' : ''}${esc(c.name)}</span><small>${c.n}</small></div>`).join('');
+    // same order as in WhatsApp: latest first
+    const rows = this.chats.filter(c => (stat.has(c.id) || String(c.id) === this.chat) && (!q || norm(c.name).includes(q)))
+      .map(c => ({ ...c, s: stat.get(c.id) || { there: 0, skip: 0, todo: 0, last: 0 } }))
+      .sort((a, b) => b.s.last - a.s.last || collator.compare(a.name, b.name));
+    const row = (id, name, s, on) => `<div class="folder ${on ? 'hl' : ''} ${s.todo ? '' : 'wa-done'}" data-c="${esc(id)}" title="${esc(`${name}\n${s.todo} à trier · ${plural(s.there, 'rangée')} · ${plural(s.skip, 'ignorée')}`)}"><span>${esc(name)}</span><small>${s.todo || '✓'}</small></div>`;
+    const box = $('#wa-chats'), top = box.scrollTop;
+    box.innerHTML = (q ? '' : row('', 'Toutes les conversations', all, this.chat === null))
+      + (rows.map(c => row(c.id, (c.group ? '👥 ' : '') + c.name, c.s, String(c.id) === this.chat)).join('') || '<div class="empty">Aucune conversation</div>');
+    box.scrollTop = top;
   },
 
   render() {
     const period = this.inPeriod();
     this.renderChats(period);
-    const mine = this.chat == null ? period : period.filter(m => String(m.chat) === this.chat);
+    const none = this.chat === undefined;
+    const talk = none ? [] : this.chat === null ? period : period.filter(m => String(m.chat) === this.chat);
+    const n = { all: talk.length, there: 0, skip: 0, todo: 0 };
+    talk.forEach(m => { n[waState(m)]++; });
+    $('#wa-mode').innerHTML = WA_MODES.map(([k, l]) => `<button data-m="${k}" class="${k === this.mode ? 'on' : ''}">${l}${none ? '' : ` <span class="badge">${n[k]}</span>`}</button>`).join('');
+    const mine = this.mode === 'all' ? talk : talk.filter(m => waState(m) === this.mode);
     const count = new Map();
     mine.forEach(m => count.set(m.sender, (count.get(m.sender) || 0) + 1));
     const who = [...count.keys()].sort((a, b) => count.get(b) - count.get(a));
@@ -2000,25 +2041,33 @@ const WhatsApp = {
         html += `<div class="tile" data-i="${i}" title="${esc(`${m.name}\n${m.dt}`)}">
           <div class="ph"><img loading="lazy" decoding="async" alt="" src="${U.thumb(m.path, m.m)}" onload="this.classList.add('ok')"></div>
           <div class="cap">${esc(m.dt)}</div><span class="tick">${icon('check')}</span>${m.video ? `<span class="play">${icon('play')}</span>` : ''}
-          ${m.there ? `<span class="there" title="${esc(m.there)}">✓ ${esc(m.there.split('\\').pop())}</span>` : ''}</div>`;
+          ${m.there ? `<span class="there" title="${esc(m.there)}">✓ ${esc(m.there.split('\\').pop())}</span>` : m.skip ? '<span class="there">Ignorée</span>' : ''}</div>`;
       }
     }
-    $('#wa-grid').innerHTML = html || '<div class="hint" style="padding:30px;grid-column:1/-1">Aucune photo reçue sur cette période.</div>';
+    const empty = none ? 'Choisis une conversation à gauche.'
+      : !talk.length ? 'Aucune photo reçue sur cette période.'
+        : this.mode === 'todo' ? `✓ Rien à trier ici : ${plural(n.there, 'photo rangée', 'photos rangées')}, ${plural(n.skip, 'ignorée')}.`
+          : this.mode === 'skip' ? 'Aucune photo ignorée.' : 'Aucune photo rangée pour l’instant.';
+    $('#wa-grid').innerHTML = html || `<div class="hint" style="padding:30px;grid-column:1/-1">${empty}</div>`;
     this.updateSel();
   },
 
   updateSel() {
     $$('#wa-grid .tile').forEach(t => t.classList.toggle('sel', this.sel.has(this.list[+t.dataset.i].id)));
-    // the selection survives a change of conversation or period: count all of it
+    // the selection survives a change of period or sender: count all of it
     const by = new Map();
     this.items.forEach(m => { if (this.sel.has(m.id)) by.set(m.sender, (by.get(m.sender) || 0) + 1); });
-    $('#wa-plan').innerHTML = !this.sel.size ? '<span class="hint">Clique sur les photos à copier, double-clic pour les voir en grand. Les originaux restent dans WhatsApp.</span>'
-      : `${this.target ? `<b>${esc(this.target.name)}</b>` : '<span class="lvl-diff">Choisis un dossier à gauche</span>'}${icon('right')}`
-        + [...by].map(([s, n]) => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'}">${esc(this.label(s))} · ${n}</span>`).join('');
+    $('#wa-plan').innerHTML = !this.sel.size ? '<span class="hint">Clique sur les photos, puis sur un dossier. Double-clic pour voir en grand.</span>'
+      : [...by].map(([s, n]) => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'}">${esc(this.label(s))} · ${n}</span>`).join('')
+        + icon('right') + (this.target ? `<b>${esc(this.target.name)}</b>` : '<span class="lvl-diff">Choisis un dossier</span>');
     const b = $('#wa-copy');
     b.disabled = !this.sel.size || !this.target;
     $('span', b).textContent = this.sel.size ? `Copier ${this.sel.size}` : 'Copier';
     $('#wa-none').disabled = !this.sel.size;
+    const ig = $('#wa-ignore');
+    ig.disabled = !this.sel.size;
+    $('span', ig).textContent = this.mode === 'skip' ? 'Ne plus ignorer' : 'Ignorer';
+    this.renderFolders();
   },
 
   toggle(i) {
@@ -2061,6 +2110,20 @@ const WhatsApp = {
     this.render();
     $('#wa-grid').scrollTop = top;
     return true;
+  },
+
+  // the originals stay in WhatsApp: ignoring only stops offering them
+  async ignore(ids, on) {
+    const asked = new Set(ids);
+    ids = this.items.filter(m => asked.has(m.id) && !m.there && m.skip !== on).map(m => m.id);
+    if (!ids.length) return;
+    const done = new Set((await api('/api/wa/ignore', { ids, on })).ids);
+    this.items.forEach(m => { if (done.has(m.id)) { m.skip = on; this.sel.delete(m.id); } });
+    const top = $('#wa-grid').scrollTop;
+    this.render();
+    $('#wa-grid').scrollTop = top;
+    toast(on ? `${plural(done.size, 'photo ignorée', 'photos ignorées')} : à retrouver dans « Ignorées »`
+      : `${plural(done.size, 'photo remise', 'photos remises')} à trier`, 'ok');
   },
 
   async copy() {

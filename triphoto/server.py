@@ -63,6 +63,9 @@ class App:
 
         # WhatsApp tab: read-only backup, cached until it changes
         self.wa_lock = threading.Lock()
+        # ignored: ids never offered again; filed: id -> name of the identical file in Camera
+        saved = core.load_json(core.WHATSAPP_FILE, {})
+        self.wa_state = {'ignored': set(saved.get('ignored') or []), 'filed': dict(saved.get('filed') or {})}
         self.wa = None
         self.wa_stamp = None
         self.wa_items = {}                # id -> item
@@ -897,7 +900,8 @@ class App:
         with self.wa_lock:
             wa = self.wa_load(bool(q.get('refresh')))
             known = {}                        # what is already in Camera, by name and size
-            for name, copies in self.scan_camera().items():
+            index = self.scan_camera()
+            for name, copies in index.items():
                 # safe_copy may have added _1 when the name was taken by another photo
                 m = re.match(r'(.+)_\d+(\.\w+)$', name)
                 for p, size in copies:
@@ -908,29 +912,44 @@ class App:
             for it in wa.items:
                 path = it['path']
                 name = os.path.basename(path)
-                there = known.get((name.lower(), it['size']))
+                there = (known.get((name.lower(), it['size']))
+                         or known.get((self.wa_state['filed'].get(it['id']), it['size'])))
                 out.append({'id': it['id'], 'name': name, 'path': path, 'ts': it['ts'],
                             'dt': datetime.fromtimestamp(it['ts']).strftime('%d/%m/%Y %H:%M'),
                             'chat': it['chat'], 'sender': it['sender'], 'size': it['size'],
                             'm': int(it['mtime']),
                             'video': os.path.splitext(name)[1].lower() in core.VIDEO_EXTS,
-                            'there': self.rel(os.path.dirname(there)) if there else ''})
+                            'there': self.rel(os.path.dirname(there)) if there else '',
+                            'skip': it['id'] in self.wa_state['ignored']})
             used = {it['sender'] for it in wa.items}
             faces = {s: whatsapp.avatar_file(s) for s in used}
             return {'backup': wa.backup, 'missing': wa.missing, 'items': out,
+                    'folders': self.wa_event_folders(index),
                     'chats': [{'id': k, 'name': c['name'], 'group': c['group']} for k, c in wa.chats.items()],
                     'senders': {s: {'name': wa.senders[s], 'folder': self.wa_folder(s),
                                     'tel': wa.via_pseudo.get(s, ''),
                                     'av': int(os.path.getmtime(faces[s])) if faces[s] else 0} for s in used}}
 
-    def api_wa_folders(self, _q):
-        self.require_base()
+    def wa_event_folders(self, index):
+        """Event folders with the period they cover, so the page can offer the ones matching
+        the chosen photos. Only dates written in the names count, directly in the folder:
+        a received photo is named after the day it was sent."""
+        days = {}
+        for name, copies in index.items():
+            if os.path.splitext(name)[1] in core.MEDIA_EXTS and core.datetime_from_name(name):
+                for path, _size in copies:
+                    days.setdefault(os.path.dirname(path).lower(), []).append(core.file_datetime(name, path))
         out = []
         for year in reversed(self.years()):
             for e in sorted(os.scandir(os.path.join(self.base, year)), key=lambda e: e.name.lower(), reverse=True):
-                if e.is_dir() and not e.name.startswith('!'):
-                    out.append({'year': year, 'name': e.name, 'hue': core.folder_hue(e.name)})
-        return {'folders': out}
+                if not e.is_dir() or e.name.startswith('!'):
+                    continue
+                d = sorted(days.get(e.path.lower(), []))
+                cut = len(d) // 20            # a few stray photos must not stretch the period
+                out.append({'year': year, 'name': e.name, 'hue': core.folder_hue(e.name),
+                            'first': d[cut].strftime('%Y-%m-%d') if d else '',
+                            'last': d[-1 - cut].strftime('%Y-%m-%d') if d else ''})
+        return out
 
     def event_dir(self, year, folder):
         """An existing event folder, directly under its year"""
@@ -939,17 +958,6 @@ class App:
                 or os.path.basename(folder) != folder or folder in ('.', '..') or not os.path.isdir(path)):
             raise HttpError(404, "Dossier introuvable")
         return path
-
-    def api_wa_range(self, q):
-        """First and last shooting dates in an event folder, to propose a period.
-        Only dates written in the names count: a received photo's mtime is the day it was sent."""
-        path = self.event_dir(q.get('year', ''), q.get('folder', ''))
-        days = [core.file_datetime(e.name, e.path) for e in os.scandir(path)
-                if e.is_file() and os.path.splitext(e.name)[1].lower() in core.MEDIA_EXTS
-                and core.datetime_from_name(e.name)]
-        if not days:
-            return {'first': None, 'last': None}
-        return {'first': min(days).strftime('%Y-%m-%d'), 'last': max(days).strftime('%Y-%m-%d')}
 
     def api_wa_name(self, body):
         sender = str(body.get('sender') or '')
@@ -962,6 +970,23 @@ class App:
             self.config.setdefault('whatsapp_names', {})[sender] = name
             core.save_json(core.CONFIG_FILE, self.config)
         return {'folder': name}
+
+    def api_wa_ignore(self, body):
+        """Photos the user does not want: remembered by id, across backups. No file is touched."""
+        ids = [str(i) for i in body.get('ids') or []]
+        with self.wa_lock:
+            ignored = self.wa_state['ignored']
+            if body.get('on'):
+                ids = [i for i in ids if i in self.wa_items]
+                ignored.update(ids)
+            else:
+                ignored.difference_update(ids)
+            self.wa_save()
+        return {'ids': ids}
+
+    def wa_save(self):
+        core.save_json(core.WHATSAPP_FILE, {'ignored': sorted(self.wa_state['ignored']),
+                                            'filed': self.wa_state['filed']})
 
     def api_wa_copy(self, body):
         """Copy the chosen photos to <event folder>\\<sender>. The backup is left as it is,
@@ -991,6 +1016,8 @@ class App:
                     if same:
                         already += 1
                         done[it['id']] = self.rel(os.path.dirname(same))
+                        # same picture under another name: api_wa could not tell without this
+                        self.wa_state['filed'][it['id']] = os.path.basename(same).lower()
                         continue
                     dest = core.safe_copy(it['path'], os.path.join(target, sub))
                 except OSError as e:
@@ -1001,6 +1028,8 @@ class App:
                 by[sub] = by.get(sub, 0) + 1
                 done[it['id']] = self.rel(os.path.dirname(dest))
             self.progress("", 0, -1)
+            if already:
+                self.wa_save()
         copied = sum(by.values())
         log(f"[WHATSAPP] ✅ {copied} copie(s) dans {self.rel(target)}"
             + (" : " + ', '.join(f"{k} ({v})" for k, v in by.items()) if by else "")
@@ -1546,8 +1575,6 @@ GET_ROUTES = {
     '/api/sort/files': 'api_sort_files',
     '/api/sort/folders': 'api_sort_folders',
     '/api/wa': 'api_wa',
-    '/api/wa/folders': 'api_wa_folders',
-    '/api/wa/range': 'api_wa_range',
     '/api/viewer/years': 'api_viewer_years',
     '/api/viewer/folders': 'api_viewer_folders',
     '/api/viewer/media': 'api_viewer_media',
@@ -1581,6 +1608,7 @@ POST_ROUTES = {
     '/api/clock/set': 'api_clock_set',
     '/api/wa/name': 'api_wa_name',
     '/api/wa/copy': 'api_wa_copy',
+    '/api/wa/ignore': 'api_wa_ignore',
 }
 
 

@@ -162,33 +162,33 @@
     <section class="view" id="view-wa">
       <div class="wa-error hidden" id="wa-error"><p></p><button class="btn primary" id="wa-settings">Ouvrir les Réglages</button></div>
       <div class="wa-layout" id="wa-layout">
-        <div class="wa-side">
-          <div class="card panel">
-            <div class="panel-head">1 · Ranger dans</div>
-            <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-ffilter" placeholder="Martinique…" autocomplete="off" spellcheck="false"></div>
-            <div class="folders" id="wa-folders"></div>
-          </div>
-          <div class="card panel">
-            <div class="panel-head">2 · Conversation</div>
-            <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-cfilter" placeholder="Groupe ou contact…" autocomplete="off" spellcheck="false"></div>
-            <div class="folders" id="wa-chats"></div>
-          </div>
+        <div class="card panel">
+          <div class="panel-head">1 · Conversation</div>
+          <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-cfilter" placeholder="Groupe ou contact…" autocomplete="off" spellcheck="false"></div>
+          <div class="folders" id="wa-chats"></div>
+          <div class="hint wa-note" id="wa-note"></div>
         </div>
         <div class="card gallery">
           <div class="panel-head">
-            <span>Du</span><input type="date" class="input wa-date" id="wa-from"><span>au</span><input type="date" class="input wa-date" id="wa-to">
-            <button class="btn sm ghost" id="wa-alldates">Toutes les dates</button>
-            <span class="spacer"></span>
-            <label class="check" title="Masque les photos dont une copie identique (nom et taille) est déjà dans Camera"><input type="checkbox" id="wa-hide">Masquer les déjà rangées</label>
+            <span>2 · Photos</span><div class="seg" id="wa-mode"></div><span class="spacer"></span>
             <input type="range" class="range wa-size" id="wa-size" min="100" max="320" step="10" title="Taille des vignettes">
             <button class="btn sm ghost" id="wa-reload" title="Relire la sauvegarde"><svg class="i"><use href="#i-refresh"/></svg></button>
+            <div class="wa-dates"><span>Du</span><input type="date" class="input wa-date" id="wa-from"><span>au</span><input type="date" class="input wa-date" id="wa-to"><button class="btn sm ghost" id="wa-alldates">Toutes les dates</button></div>
           </div>
           <div class="wa-senders" id="wa-senders"></div>
           <div class="grid" id="wa-grid" tabindex="0"></div>
+        </div>
+        <div class="card panel">
+          <div class="panel-head">3 · Ranger dans</div>
+          <div class="filter-wrap"><svg class="i"><use href="#i-search"/></svg><input class="input" id="wa-ffilter" placeholder="Martinique…" autocomplete="off" spellcheck="false"></div>
+          <div class="folders" id="wa-folders"></div>
           <div class="wa-foot">
             <div class="wa-plan" id="wa-plan"></div>
-            <button class="btn ghost" id="wa-none">Désélectionner</button>
             <button class="btn primary" id="wa-copy" disabled><svg class="i"><use href="#i-copy"/></svg><span>Copier</span></button>
+            <div class="wa-foot-row">
+              <button class="btn ghost" id="wa-ignore" disabled><svg class="i"><use href="#i-eyeoff"/></svg><span>Ignorer</span></button>
+              <button class="btn ghost" id="wa-none" disabled>Désélectionner</button>
+            </div>
           </div>
         </div>
       </div>

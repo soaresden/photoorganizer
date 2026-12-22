@@ -6,6 +6,21 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.6.0] — 2026-12-22
+
+### ✨ Ajouté / Added
+- WhatsApp : suivi par conversation (à trier, rangées, ignorées), avec ✓ quand il
+  ne reste rien. / Per-conversation progress.
+- WhatsApp : « Ignorer » écarte des photos pour de bon, annulable depuis
+  « Ignorées ». / Selected photos can be ignored for good.
+- WhatsApp : une photo déjà rangée sous un autre nom reste reconnue après la
+  première tentative de copie. / Photos already filed under another name are remembered.
+
+### 🔧 Modifié / Changed
+- WhatsApp : on part de la conversation, le dossier se choisit en dernier, et ceux
+  de la même période que les photos sont proposés en tête. / Conversation first,
+  folder last, matching folders suggested.
+
 ## [v7.5.0] — 2026-12-22
 
 ### ✨ Ajouté / Added
