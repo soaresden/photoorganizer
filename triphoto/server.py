@@ -864,7 +864,8 @@ class App:
             raise HttpError(400, "Indique le dossier de ta sauvegarde WhatsApp dans les Réglages.")
         folder = whatsapp.latest_backup(root)
         stamp = (root, folder, max((os.path.getmtime(e.path) for e in
-                                    os.scandir(os.path.join(folder, 'Databases'))), default=0) if folder else 0)
+                                    os.scandir(os.path.join(folder, 'Databases'))), default=0) if folder else 0,
+                 os.path.getmtime(whatsapp.CONTACTS) if os.path.isfile(whatsapp.CONTACTS) else 0)
         if self.wa and self.wa_stamp == stamp and not refresh:
             return self.wa
         try:

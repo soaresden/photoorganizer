@@ -6,6 +6,14 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.4.1] — 2026-12-22
+
+### 🔧 Modifié / Changed
+- WhatsApp : la clé et le carnet d'adresses sont lus dans
+  `%USERPROFILE%\.whatsapp-lecteur`, hors du cloud, là où les scripts de
+  sauvegarde les rangent maintenant. Un carnet mis à jour est relu tout seul.
+  / WhatsApp key and contacts are now read from the user profile.
+
 ## [v7.4.0] — 2026-12-22
 
 ### ✨ Ajouté / Added

@@ -5,8 +5,11 @@ Expected folder (made by Denis's Sauvegarder-WhatsApp.bat / Lire-WhatsApp.bat):
     <root>/Media/WhatsApp Images|Video|Documents/...
     <root>/Sauvegardes/YYYY-MM-DD_HHMM/Databases/msgstore.db.crypt15
                                              /msgstore-increment-N.db.crypt15
-    <root>/Lecteur/cle.protegee      key, encrypted by the Windows session (DPAPI)
-    <root>/Lecteur/contacts.txt      address book (optional)
+
+Kept by the same scripts in the user's profile, because <root> is synced to the cloud:
+
+    ~/.whatsapp-lecteur/cle.protegee   key, encrypted by the Windows session (DPAPI)
+    ~/.whatsapp-lecteur/contacts.txt   address book (optional)
 
 File names (IMG-20260311-WA0011.jpg) don't tell the sender: only the database does.
 It is decrypted in memory; neither the key nor any message is stored or logged.
@@ -25,6 +28,9 @@ import zlib
 
 from . import core
 
+PRIVATE = os.path.join(os.path.expanduser('~'), '.whatsapp-lecteur')
+KEY_FILE = os.path.join(PRIVATE, 'cle.protegee')
+CONTACTS = os.path.join(PRIVATE, 'contacts.txt')
 MEDIA_DIRS = ('WhatsApp Images', 'WhatsApp Video', 'WhatsApp Documents')
 BACKUP_RE = re.compile(r'^\d{4}-\d\d-\d\d_\d{4}$')
 
@@ -206,12 +212,11 @@ class Archive:
         self.chats = {k: v for k, v in self.chats.items() if k in used}
 
     def _key(self):
-        path = os.path.join(self.root, 'Lecteur', 'cle.protegee')
         help_ = "ouvre Lire-WhatsApp.bat une fois et réponds « o » pour mémoriser la clé."
-        if not os.path.isfile(path):
+        if not os.path.isfile(KEY_FILE):
             raise WhatsAppError(f"Clé de la sauvegarde absente : {help_}")
         try:
-            with open(path, 'rb') as f:
+            with open(KEY_FILE, 'rb') as f:
                 return _unprotect(f.read())
         except OSError:
             raise WhatsAppError(f"Clé illisible avec cette session Windows : {help_}")
@@ -248,9 +253,8 @@ class Archive:
                      q('select lid_row_id,display_name from lid_display_name')
                      if n and not n.startswith('+') and a in self.jid}
         self.book = {}
-        path = os.path.join(self.root, 'Lecteur', 'contacts.txt')
-        if os.path.isfile(path):
-            with open(path, encoding='utf-8-sig', errors='replace') as f:
+        if os.path.isfile(CONTACTS):
+            with open(CONTACTS, encoding='utf-8-sig', errors='replace') as f:
                 for line in f:
                     m = re.match(r'Row: \d+ display_name=(.*), data1=(.*)$', line.strip())
                     n = re.sub(r'\D', '', m[2]) if m else ''

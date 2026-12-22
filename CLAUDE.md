@@ -154,7 +154,9 @@ Chrome décalait la vue de 70 px à l'ouverture.
 - On **copie** (`core.safe_copy`), on ne déplace jamais. `App.readable()` ouvre
   `Media\` aux vignettes et aperçus ; tout ce qui renomme ou supprime garde
   `App.allowed()`, qui ne le connaît pas. Ne pas fusionner les deux.
-- La clé (`Lecteur\cle.protegee`, DPAPI) et la base restent en mémoire : ne
+- La clé (`~\.whatsapp-lecteur\cle.protegee`, DPAPI, hors du cloud exprès, avec
+  `contacts.txt` ; écrits par les scripts de `P:\Whatsapp`) et la base restent en
+  mémoire : ne
   jamais les écrire, les journaliser ni les afficher. Numéros et noms donnés
   aux expéditeurs vivent dans la config (`whatsapp_names`), ignorée par git.
 - Une photo déjà dans l'événement est reconnue à son **contenu**, pas à son nom :

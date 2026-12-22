@@ -75,8 +75,8 @@ présente n'est pas recopiée. Il faut une sauvegarde WhatsApp chiffrée
 ```
 Whatsapp\Media\WhatsApp Images\…
 Whatsapp\Sauvegardes\AAAA-MM-JJ_HHMM\Databases\msgstore.db.crypt15
-Whatsapp\Lecteur\cle.protegee     clé de sauvegarde, protégée par Windows (DPAPI)
-Whatsapp\Lecteur\contacts.txt     carnet d'adresses (facultatif)
+%USERPROFILE%\.whatsapp-lecteur\cle.protegee   clé, protégée par Windows (DPAPI)
+%USERPROFILE%\.whatsapp-lecteur\contacts.txt   carnet d'adresses (facultatif)
 ```
 
 La base est déchiffrée en mémoire : ni la clé ni les messages ne sont écrits
