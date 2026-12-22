@@ -411,7 +411,11 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; backg
 .wa-group { grid-column: 1 / -1; position: sticky; top: -4px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 4px;
   background: var(--panel); border-bottom: 1px solid var(--line); }
 .wa-group svg { width: 15px; height: 15px; }
-.wa-group b { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-face { width: 19px; height: 19px; border-radius: 50%; object-fit: cover; margin-left: -4px; }
+.wa-group .wa-face { width: 34px; height: 34px; margin: 0; }
+.wa-group b { flex: none; max-width: 60%; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group .hint { min-width: 0; flex: 0 999 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group .btn { flex: none; }
 .wa-group .spacer { flex: 1; }
 .tile .tick { position: absolute; top: 10px; left: 10px; width: 24px; height: 24px; border-radius: 50%; display: none; place-items: center;
   background: var(--accent); color: var(--on-accent); }

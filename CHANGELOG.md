@@ -6,6 +6,14 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.5.0] — 2026-12-22
+
+### ✨ Ajouté / Added
+- WhatsApp : les expéditeurs absents du carnet d'adresses prennent leur pseudo
+  WhatsApp, et leur photo de profil s'affiche, quand ils ont été relevés sur le
+  téléphone (`pseudos.json` et `avatars\`). / WhatsApp senders show their own
+  display name and profile picture when available.
+
 ## [v7.4.1] — 2026-12-22
 
 ### 🔧 Modifié / Changed

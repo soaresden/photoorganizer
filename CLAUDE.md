@@ -159,6 +159,10 @@ Chrome décalait la vue de 70 px à l'ouverture.
   mémoire : ne
   jamais les écrire, les journaliser ni les afficher. Numéros et noms donnés
   aux expéditeurs vivent dans la config (`whatsapp_names`), ignorée par git.
+- WhatsApp ne met ni les pseudos ni les photos de profil dans sa sauvegarde.
+  `P:\Whatsapp\Lecteur\pseudos.py`, lancé par le script de sauvegarde, les lit à
+  l'écran du téléphone et écrit `pseudos.json` et `avatars\` à côté de la clé.
+  Priorité des noms : `whatsapp_names`, carnet d'adresses, pseudo, numéro.
 - Une photo déjà dans l'événement est reconnue à son **contenu**, pas à son nom :
   une copie renommée `_1` était recopiée à chaque passage.
 - Tester avec une fausse sauvegarde chiffrée, jamais de vraies données dans le

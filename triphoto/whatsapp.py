@@ -10,6 +10,9 @@ Kept by the same scripts in the user's profile, because <root> is synced to the 
 
     ~/.whatsapp-lecteur/cle.protegee   key, encrypted by the Windows session (DPAPI)
     ~/.whatsapp-lecteur/contacts.txt   address book (optional)
+    ~/.whatsapp-lecteur/pseudos.json   {phone: name people gave themselves} (optional), read
+                                       from the phone's screen: the backup doesn't have it
+    ~/.whatsapp-lecteur/avatars/       <last 9 digits>.png, read the same way (optional)
 
 File names (IMG-20260311-WA0011.jpg) don't tell the sender: only the database does.
 It is decrypted in memory; neither the key nor any message is stored or logged.
@@ -20,6 +23,7 @@ import glob
 import hashlib
 import hmac
 import io
+import json
 import os
 import re
 import sqlite3
@@ -31,6 +35,8 @@ from . import core
 PRIVATE = os.path.join(os.path.expanduser('~'), '.whatsapp-lecteur')
 KEY_FILE = os.path.join(PRIVATE, 'cle.protegee')
 CONTACTS = os.path.join(PRIVATE, 'contacts.txt')
+PSEUDOS = os.path.join(PRIVATE, 'pseudos.json')
+AVATARS = os.path.join(PRIVATE, 'avatars')
 MEDIA_DIRS = ('WhatsApp Images', 'WhatsApp Video', 'WhatsApp Documents')
 BACKUP_RE = re.compile(r'^\d{4}-\d\d-\d\d_\d{4}$')
 
@@ -191,6 +197,7 @@ class Archive:
         self.backup = os.path.basename(folder)
         self.items, self.chats, self.senders = [], {}, {}
         self.unnamed = set()             # senders known only by their number
+        self.via_pseudo = {}             # senders named by their pseudo -> their number
         self.missing = 0                 # received, but the file is no longer in Media
         self.warnings = []
 
@@ -261,12 +268,24 @@ class Archive:
                     if len(n) >= 9 and m[1] != 'NULL':
                         self.book.setdefault(n[-9:], m[1])
 
+        self.pseudos = {}
+        try:
+            with open(PSEUDOS, encoding='utf-8-sig') as f:
+                self.pseudos = {str(k): str(v) for k, v in json.load(f).items()}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError) as e:
+            self.warnings.append(f"Pseudos illisibles, ignorés ({type(e).__name__})")
+
     def _person(self, user, server=''):
         """(stable id, name): the same person seen by number or by hidden id is one sender"""
         tel = self.phone.get(user) or ('' if server.startswith('lid') else user)
         sid = tel or user
         if sid not in self.senders:
             name = self.book.get(tel[-9:]) if len(tel) >= 9 else None
+            if not name and folder_name(self.pseudos.get(tel)):
+                name = self.pseudos[tel]
+                self.via_pseudo[sid] = _pretty_phone(tel)
             name = name or self.nick.get(user) or self.nick.get(self.lid.get(tel))
             self.senders[sid] = name or (_pretty_phone(tel) if tel.isdigit() else f"Inconnu {user[-4:]}")
             if not name:
@@ -390,6 +409,14 @@ class Archive:
                         who = _txt(w, 5) or _txt(k, 4) if group else jid
                         out.append((digest, ts, chat, self._person_jid(who)[0] if who else '?'))
         return out
+
+
+def avatar_file(sender):
+    """Profile picture of a sender (a phone number), or None"""
+    if not re.match(r'^\d{9,}$', sender or ''):
+        return None
+    path = os.path.join(AVATARS, sender[-9:] + '.png')
+    return path if os.path.isfile(path) else None
 
 
 # ==================== FOLDER NAMES ====================

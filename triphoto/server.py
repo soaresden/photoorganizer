@@ -865,7 +865,7 @@ class App:
         folder = whatsapp.latest_backup(root)
         stamp = (root, folder, max((os.path.getmtime(e.path) for e in
                                     os.scandir(os.path.join(folder, 'Databases'))), default=0) if folder else 0,
-                 os.path.getmtime(whatsapp.CONTACTS) if os.path.isfile(whatsapp.CONTACTS) else 0)
+                 *(os.path.getmtime(p) if os.path.isfile(p) else 0 for p in (whatsapp.CONTACTS, whatsapp.PSEUDOS)))
         if self.wa and self.wa_stamp == stamp and not refresh:
             return self.wa
         try:
@@ -916,9 +916,12 @@ class App:
                             'video': os.path.splitext(name)[1].lower() in core.VIDEO_EXTS,
                             'there': self.rel(os.path.dirname(there)) if there else ''})
             used = {it['sender'] for it in wa.items}
+            faces = {s: whatsapp.avatar_file(s) for s in used}
             return {'backup': wa.backup, 'missing': wa.missing, 'items': out,
                     'chats': [{'id': k, 'name': c['name'], 'group': c['group']} for k, c in wa.chats.items()],
-                    'senders': {s: {'name': wa.senders[s], 'folder': self.wa_folder(s)} for s in used}}
+                    'senders': {s: {'name': wa.senders[s], 'folder': self.wa_folder(s),
+                                    'tel': wa.via_pseudo.get(s, ''),
+                                    'av': int(os.path.getmtime(faces[s])) if faces[s] else 0} for s in used}}
 
     def api_wa_folders(self, _q):
         self.require_base()
@@ -1631,6 +1634,8 @@ def make_handler(app):
                     return self.send_json(getattr(app, GET_ROUTES[path])(q))
                 if path == '/thumb':
                     return self.serve_thumb(q)
+                if path == '/avatar':
+                    return self.serve_avatar(q)
                 if path == '/preview':
                     return self.serve_preview(q)
                 if path == '/frame':
@@ -1718,6 +1723,13 @@ def make_handler(app):
             with open(out, 'rb') as f:
                 data = f.read()
             self.send_bytes(data, 'image/jpeg', cache='private, max-age=604800')
+
+        def serve_avatar(self, q):
+            p = whatsapp.avatar_file(q.get('s', ''))
+            if not p:
+                raise HttpError(404, 'introuvable')
+            with open(p, 'rb') as f:
+                self.send_bytes(f.read(), 'image/png', cache='private, max-age=604800')
 
         def serve_preview(self, q):
             p = self.media_path(q)

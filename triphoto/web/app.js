@@ -1921,6 +1921,8 @@ const WhatsApp = {
   // name of the sub-folder; empty while the sender is only known by a number
   label(s) { const p = this.senders[s] || {}; return p.folder || p.name || '?'; },
 
+  face(s) { const p = this.senders[s]; return p && p.av ? `<img class="wa-face" alt="" src="/avatar?${qs({ s, v: p.av })}">` : ''; },
+
   async pickFolder(i) {
     const f = this.folders[i];
     this.target = f;
@@ -1983,13 +1985,13 @@ const WhatsApp = {
     const who = [...count.keys()].sort((a, b) => count.get(b) - count.get(a));
     if (this.sender && !count.has(this.sender)) this.sender = null;
     $('#wa-senders').innerHTML = who.length < 2 ? '' : `<span class="chip plain c-muted ${this.sender ? '' : 'on'}" data-s="">Tout le monde · ${mine.length}</span>`
-      + who.map(s => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'} ${s === this.sender ? 'on' : ''}" data-s="${esc(s)}">${esc(this.label(s))} · ${count.get(s)}</span>`).join('');
+      + who.map(s => `<span class="chip plain ${this.senders[s].folder ? 'c-accent' : 'c-warn'} ${s === this.sender ? 'on' : ''}" data-s="${esc(s)}">${this.face(s)}${esc(this.label(s))} · ${count.get(s)}</span>`).join('');
     this.list = [];
     this.anchor = this.cur = -1;
     let html = '';
     for (const s of this.sender ? [this.sender] : who) {
       const p = this.senders[s];
-      html += `<div class="wa-group" data-s="${esc(s)}">${icon('folder')}<b>${esc(this.label(s))}</b><span class="hint">${p.folder && p.folder !== p.name ? `${esc(p.name)} · ` : ''}${plural(count.get(s), 'fichier')}</span>
+      html += `<div class="wa-group" data-s="${esc(s)}">${this.face(s) || icon('folder')}<b>${esc(this.label(s))}</b><span class="hint">${p.folder && p.folder !== p.name ? `${esc(p.name)} · ` : ''}${p.tel ? `${esc(p.tel)} · ` : ''}${plural(count.get(s), 'fichier')}</span>
         <button class="btn sm ${p.folder ? 'ghost' : 'primary'}" data-a="name">${icon('rename')}${p.folder ? 'Renommer' : 'Qui est-ce ?'}</button><span class="spacer"></span>
         <button class="btn sm ghost" data-a="all">Tout choisir</button></div>`;
       for (const m of mine) {

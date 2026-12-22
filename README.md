@@ -77,6 +77,8 @@ Whatsapp\Media\WhatsApp Images\…
 Whatsapp\Sauvegardes\AAAA-MM-JJ_HHMM\Databases\msgstore.db.crypt15
 %USERPROFILE%\.whatsapp-lecteur\cle.protegee   clé, protégée par Windows (DPAPI)
 %USERPROFILE%\.whatsapp-lecteur\contacts.txt   carnet d'adresses (facultatif)
+%USERPROFILE%\.whatsapp-lecteur\pseudos.json   {numéro: pseudo} (facultatif)
+%USERPROFILE%\.whatsapp-lecteur\avatars\       <9 derniers chiffres>.png (facultatif)
 ```
 
 La base est déchiffrée en mémoire : ni la clé ni les messages ne sont écrits
