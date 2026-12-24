@@ -1,0 +1,55 @@
+﻿TRIPHOTO - MODE D'EMPLOI
+========================
+
+Rien à installer : tout est dans ce dossier. Il faut Windows 10 ou 11 (64 bits).
+
+
+INSTALLER (une seule fois)
+--------------------------
+1. Clic droit sur le fichier .zip > Propriétés > cocher « Débloquer » en bas
+   (si la case existe) > OK.
+2. Clic droit sur le .zip > « Extraire tout ». Le mettre sur le disque de
+   l'ordinateur (par exemple dans Documents), PAS dans Google Drive.
+3. Ouvrir le dossier TriPhoto et double-cliquer sur « TriPhoto.bat ».
+   Si Windows affiche « Windows a protégé votre ordinateur » :
+   « Informations complémentaires » > « Exécuter quand même ».
+4. TriPhoto demande où sont les photos : « Parcourir », choisir le dossier,
+   puis « Commencer ».
+
+Pour avoir une icône sur le Bureau : double-cliquer sur « Raccourci Bureau.bat ».
+
+
+PHOTOS SUR GOOGLE DRIVE
+-----------------------
+- Il faut l'application « Google Drive pour ordinateur ». Elle ajoute un disque,
+  en général G:, avec un dossier « Mon Drive ». C'est là qu'il faut choisir le
+  dossier des photos, par exemple G:\Mon Drive\Photos.
+- La première ouverture d'un dossier est lente : Google Drive télécharge les
+  photos au fur et à mesure. Pour aller plus vite : clic droit sur le dossier
+  dans l'Explorateur > accès hors connexion > disponible hors connexion.
+- Google Photos est un autre service : ses photos n'apparaissent pas dans G:.
+
+
+COMMENT SONT RANGÉES LES PHOTOS
+-------------------------------
+Dans le dossier choisi, TriPhoto range par année puis par événement :
+
+    Photos\2024\2024-08 Vacances\...
+
+- Les photos posées en vrac dans le dossier choisi apparaissent dans l'onglet
+  « Tri des médias ». On tape le nom d'un événement, Entrée, photo suivante.
+  Rien ne bouge avant « Appliquer ».
+- Les dossiers qui ne sont pas dans une année ne sont pas affichés. Les déplacer
+  dans leur année avec l'Explorateur.
+
+
+EN CAS D'ERREUR
+---------------
+- Une photo supprimée va à la corbeille. Sur Google Drive, elle est aussi dans la
+  corbeille de drive.google.com, où elle reste 30 jours.
+- Faire un premier essai sur une copie de quelques photos.
+- Tout se change dans « Réglages », en bas à gauche.
+- Si le dossier des photos est introuvable, vérifier que Google Drive est démarré,
+  puis relancer TriPhoto.
+
+Pour désinstaller : supprimer le dossier TriPhoto. Les photos ne sont pas dedans.

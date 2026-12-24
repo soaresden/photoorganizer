@@ -1,3 +1,3 @@
 """TriPhoto — organiseur de photos/vidéos, interface web locale."""
 
-__version__ = '7.7.0'
+__version__ = '7.8.0'

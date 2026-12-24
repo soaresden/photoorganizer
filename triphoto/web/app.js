@@ -2366,6 +2366,60 @@ async function openThemes() {
   if (ok) { applyTheme(ok); toast(`Thème ${themeName(ok)}`, 'ok', 2000); } else applyTheme(before, false);
 }
 
+// Tells what TriPhoto sees in a folder before it is chosen. -> the path when it exists
+async function checkFolder(input, out) {
+  const path = input.value.trim();
+  const d = path ? await api('/api/check', { path }).catch(() => ({})) : {};
+  if (path !== input.value.trim()) return '';      // edited meanwhile: a newer check answers
+  if (!path) { out.innerHTML = ''; return ''; }
+  if (!d.ok) {
+    out.innerHTML = '<span class="lvl-diff">Dossier introuvable. S’il est sur Google Drive, pCloud ou un disque externe, vérifie qu’il est démarré ou branché.</span>';
+    return '';
+  }
+  const y = d.years, some = d.other.slice(0, 3).join(', ') + (d.other.length > 3 ? '…' : '');
+  const seen = [y.length && `${plural(y.length, 'année')} (${y.length > 1 ? `${y[0]} à ${y[y.length - 1]}` : y[0]})`,
+    d.loose && `${plural(d.loose, 'photo ou vidéo', 'photos et vidéos')} en vrac à trier`].filter(Boolean);
+  out.innerHTML = `<span class="lvl-same">✓ ${esc(seen.join(' · ') || (d.other.length ? 'Dossier trouvé' : 'Dossier vide : mets-y tes photos'))}</span>`
+    + (d.other.length ? `<br>Hors d’un dossier d’année, donc pas affiché : ${esc(some)} (${plural(d.other.length, 'dossier')}). À déplacer dans son année, par exemple <b>2024\\2024-08 Vacances</b>.` : '');
+  return path;
+}
+
+function mountBrowse(bd) {
+  $$('[data-browse]', bd).forEach(b => b.onclick = async () => {
+    const input = $(`#${b.dataset.browse}`, bd);
+    const d = await api('/api/browse', { initial: input.value || S.state.camera_path, title: 'Choisir un dossier' }).catch(failed);
+    if (d && d.path) { input.value = d.path; input.dispatchEvent(new Event('change')); }
+  });
+}
+
+// First launch: one question, everything else has a working default
+async function welcome() {
+  let go;
+  const path = await modal({
+    title: 'Bienvenue dans TriPhoto', ok: 'Commencer', cancel: 'Plus tard', wide: true,
+    body: `<p>Où sont tes photos ? Choisis un dossier de cet ordinateur, d’un disque externe, ou d’un cloud qui a son propre lecteur (Google Drive, pCloud, OneDrive…).</p>
+      <div class="field"><label>Dossier des photos</label><div class="row"><input class="input" id="wel-cam" spellcheck="false" placeholder="G:\\Mon Drive\\Photos"><button class="btn" data-browse="wel-cam">Parcourir…</button></div>
+        <span class="help" id="wel-out"></span></div>
+      <p class="hint" style="margin-top:14px">Les photos en vrac dans ce dossier seront à trier. Une fois rangées, elles vont dans un dossier par année et par événement, par exemple <b>2024\\2024-08 Vacances</b>. Les photos ne bougent que lorsque tu le demandes, et ce choix se change dans les Réglages.</p>`,
+    mount: (bd, done) => {
+      mountBrowse(bd);
+      const input = $('#wel-cam', bd), out = $('#wel-out', bd);
+      input.onchange = () => checkFolder(input, out);
+      go = () => checkFolder(input, out).then(p => (p ? done(p) : input.focus()));
+    },
+    collect: () => { go(); },      // closes itself once the folder is known to exist
+  });
+  if (!path) return;
+  await api('/api/config', { camera_path: path });
+  location.reload();
+}
+
+// Only what this computer can use
+function applyState() {
+  $('#btn-import').classList.toggle('hidden', !S.state.pcloud_root);
+  $('.nav-item[data-view="wa"]').classList.toggle('hidden', !S.state.whatsapp_path);
+}
+
 async function openSettings(reason) {
   const st = S.state;
   const current = document.documentElement.dataset.theme || 'nuit';
@@ -2374,29 +2428,29 @@ async function openSettings(reason) {
   const ok = await modal({
     title: 'Réglages', ok: 'Enregistrer', wide: true,
     body: `${reason ? `<p class="lvl-diff">${esc(reason)}</p>` : ''}${themes}
-      <div class="field"><label>Dossier Camera</label><div class="row"><input class="input" id="set-cam" value="${esc(st.camera_path)}"><button class="btn" data-browse="set-cam">Parcourir…</button></div></div>
-      <div class="field" style="margin-top:12px"><label>Dossier pCloud</label><div class="row"><input class="input" id="set-pc" value="${esc(st.pcloud_root_raw)}" placeholder="${esc(st.pcloud_root)} (déduit de Camera)"><button class="btn" data-browse="set-pc">Parcourir…</button></div>
-        <span class="help">Le dossier qui contient DCIM\\ et Pictures\\. Vide = déduit du dossier Camera.</span></div>
-      <div class="field" style="margin-top:12px"><label>Sauvegarde WhatsApp</label><div class="row"><input class="input" id="set-wa" value="${esc(st.whatsapp_path_raw)}" placeholder="${esc(st.whatsapp_path ? `${st.whatsapp_path} (trouvé tout seul)` : 'P:\\Whatsapp')}"><button class="btn" data-browse="set-wa">Parcourir…</button></div>
+      <div class="field"><label>Dossier des photos</label><div class="row"><input class="input" id="set-cam" value="${esc(st.camera_path)}"><button class="btn" data-browse="set-cam">Parcourir…</button></div>
+        <span class="help" id="set-cam-out">Celui qui contient les dossiers d’année (2023, 2024…) et les photos à trier.</span></div>
+      <div class="field" style="margin-top:12px"><label>Téléphone synchronisé (facultatif)</label><div class="row"><input class="input" id="set-pc" value="${esc(st.pcloud_root_raw)}" placeholder="${esc(st.pcloud_root ? `${st.pcloud_root} (trouvé tout seul)` : 'Aucun')}"><button class="btn" data-browse="set-pc">Parcourir…</button></div>
+        <span class="help">Le dossier de pCloud, Google Drive… où arrive le contenu du téléphone : il contient DCIM\\ et Pictures\\.</span></div>
+      <div class="field" style="margin-top:12px"><label>Sauvegarde WhatsApp (facultatif)</label><div class="row"><input class="input" id="set-wa" value="${esc(st.whatsapp_path_raw)}" placeholder="${esc(st.whatsapp_path ? `${st.whatsapp_path} (trouvé tout seul)` : 'Aucune : l’onglet WhatsApp est masqué')}"><button class="btn" data-browse="set-wa">Parcourir…</button></div>
         <span class="help">Le dossier qui contient Media\\ et Sauvegardes\\. Il est seulement lu, jamais modifié.</span></div>
-      <label class="check" style="margin:12px 0"><input type="checkbox" id="set-auto" ${st.pcloud_autoimport ? 'checked' : ''}>Importer pCloud à l’ouverture (vide Pictures\\ et DCIM\\Screenshots / ScreenRecorder dans Camera)</label>
+      <label class="check" style="margin:12px 0"><input type="checkbox" id="set-auto" ${st.pcloud_autoimport ? 'checked' : ''}>Importer du téléphone à l’ouverture : vide Pictures\\ et DCIM\\Screenshots / ScreenRecorder dans le dossier des photos</label>
+      <div class="field" style="margin-bottom:14px"><label>Dossier de ffmpeg, pour l’aperçu des vidéos (facultatif)</label><div class="row"><input class="input" id="set-ff" value="${esc(st.ffmpeg_dir)}" placeholder="${esc(st.ffmpeg ? 'Trouvé tout seul' : 'Introuvable')}"><button class="btn" data-browse="set-ff">Parcourir…</button></div></div>
       <div class="status-grid">${row('ffmpeg', st.ffmpeg)}${row('ffprobe', st.ffprobe)}${row('Pillow', st.pil ? 'OK' : 'absent')}${row('HEIC', st.heif ? 'OK' : 'absent (pip install pillow-heif)')}${row('Doublons ignorés', String(st.ignored))}</div>`,
-    collect: bd => ({ camera_path: $('#set-cam', bd).value.trim(), pcloud_root: $('#set-pc', bd).value.trim(), whatsapp_path: $('#set-wa', bd).value.trim(), pcloud_autoimport: $('#set-auto', bd).checked }),
+    collect: bd => ({ camera_path: $('#set-cam', bd).value.trim(), pcloud_root: $('#set-pc', bd).value.trim(), whatsapp_path: $('#set-wa', bd).value.trim(), pcloud_autoimport: $('#set-auto', bd).checked, ffmpeg_dir: $('#set-ff', bd).value.trim() }),
     mount: bd => {
       $('[data-themes]', bd).onclick = async () => {
         await openThemes();
         $('.theme-now', bd).textContent = themeName(document.documentElement.dataset.theme);
       };
-      $$('[data-browse]', bd).forEach(b => b.onclick = async () => {
-        const input = $(`#${b.dataset.browse}`, bd);
-        const d = await api('/api/browse', { initial: input.value || st.camera_path, title: 'Choisir un dossier' }).catch(failed);
-        if (d && d.path) input.value = d.path;
-      });
+      mountBrowse(bd);
+      $('#set-cam', bd).onchange = e => checkFolder(e.target, $('#set-cam-out', bd));
     },
   });
   if (!ok) return;
   const changed = ok.camera_path !== st.camera_path;
   S.state = await api('/api/config', ok);
+  applyState();
   toast('Réglages enregistrés', 'ok');
   if (S.state.whatsapp_path !== st.whatsapp_path) {
     WhatsApp.loaded = false;
@@ -2406,11 +2460,11 @@ async function openSettings(reason) {
 }
 
 async function importNow() {
-  if (!await modal({ title: 'Importer pCloud ?', ok: 'Importer',
-    body: `Vide <b>Pictures\\</b> (fichiers à la racine) et <b>DCIM\\Screenshots / ScreenRecorder</b> dans Camera.
+  if (!await modal({ title: 'Importer du téléphone ?', ok: 'Importer',
+    body: `Vide <b>Pictures\\</b> (fichiers à la racine) et <b>DCIM\\Screenshots / ScreenRecorder</b> dans le dossier des photos.
       Une capture déjà rangée ailleurs n’est jamais doublée : l’arrivant part dans !duplicate.` })) return;
-  const d = await Task.run('Import pCloud', () => api('/api/import', {}));
-  toast(`Import pCloud : ${plural(d.imported, 'fichier rangé', 'fichiers rangés')}`, 'ok');
+  const d = await Task.run('Import du téléphone', () => api('/api/import', {}));
+  toast(`Import du téléphone : ${plural(d.imported, 'fichier rangé', 'fichiers rangés')}`, 'ok');
   if (d.imported) {
     await Promise.all([Sort.load(), Rename.load()]);
     Dup.loaded = false; Viewer.stale = true;
@@ -2483,16 +2537,23 @@ async function boot() {
     e.preventDefault();
     busy(null, act);
   });
+  applyState();
+  if (S.ui.view === 'wa' && !S.state.whatsapp_path) S.ui.view = 'sort';
+  if (!S.state.camera_path) {
+    $('#splash').classList.add('gone');
+    welcome().catch(failed);
+    return;
+  }
   if (!S.state.camera_ok) {
     $('#splash').classList.add('gone');
     show(S.ui.view);
-    openSettings(`Dossier Camera introuvable : ${S.state.camera_path}`).catch(failed);
+    openSettings(`Dossier des photos introuvable : ${S.state.camera_path}. S’il est sur Google Drive, pCloud ou un disque externe, vérifie qu’il est démarré ou branché, puis relance TriPhoto.`).catch(failed);
     return;
   }
-  $('#splash-msg').textContent = S.state.pcloud_autoimport && !S.state.no_import ? 'Import pCloud…' : 'Chargement…';
+  $('#splash-msg').textContent = S.state.pcloud_autoimport && S.state.pcloud_root && !S.state.no_import ? 'Import du téléphone…' : 'Chargement…';
   try {
     const r = await api('/api/startup', {});
-    if (r.imported) toast(`Import pCloud : ${plural(r.imported, 'fichier rangé', 'fichiers rangés')}`, 'ok', 6000);
+    if (r.imported) toast(`Import du téléphone : ${plural(r.imported, 'fichier rangé', 'fichiers rangés')}`, 'ok', 6000);
   } catch (e) { failed(e); }
   $('#splash').classList.add('gone');
   setTimeout(() => $('#splash').remove(), 400);

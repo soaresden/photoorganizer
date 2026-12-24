@@ -6,6 +6,22 @@ Format : [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [v7.8.0] — 2026-12-24
+
+### ✨ Ajouté / Added
+- Premier lancement : TriPhoto demande où sont les photos et dit ce qu'il y trouve
+  avant de valider. Tout dossier convient : disque local, Google Drive, pCloud,
+  OneDrive… / A welcome screen asks for the photo folder and shows what it contains.
+- `tools/make_zip.py` : zip portable avec Python et ffmpeg, rien à installer.
+  / Portable zip with Python and ffmpeg included.
+- Réglages : dossier de ffmpeg. / ffmpeg folder in the settings.
+
+### 🔧 Modifié / Changed
+- Plus aucun chemin propre à une machine par défaut. / No machine-specific defaults.
+- L'import du téléphone est désactivé tant qu'on ne l'a pas coché, et ne se déduit
+  que d'un dossier `DCIM\Camera`. Le bouton et l'onglet WhatsApp sont masqués quand
+  ils ne servent pas. / Phone import is opt-in; unused features are hidden.
+
 ## [v7.7.0] — 2026-12-22
 
 ### 🔧 Modifié / Changed

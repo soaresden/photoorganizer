@@ -5,7 +5,7 @@
   Fermer la fenêtre arrête le serveur tout seul (au bout de ~20 s).
 
   .\TriPhoto.ps1               lancer
-  .\TriPhoto.ps1 -NoImport     ne pas vider pCloud au démarrage
+  .\TriPhoto.ps1 -NoImport     ne rien importer du téléphone au démarrage
   .\TriPhoto.ps1 -Browser      ouvrir dans le navigateur par défaut
   .\TriPhoto.ps1 -Shortcut     créer un raccourci sur le Bureau
 #>
@@ -51,6 +51,13 @@ function Get-RunningPort {
 }
 
 function Find-Python {
+    # Portable zip: Python and its modules come along. Another Python's modules, compiled
+    # for another version, must not be picked up.
+    $bundled = Join-Path $Here 'python\python.exe'
+    if (Test-Path $bundled) {
+        $env:PYTHONNOUSERSITE = '1'
+        return @($bundled, $true)
+    }
     # One interpreter start does both jobs: print the real path (pythonw sits next
     # to it) and tell whether the dependencies import. Returns @(path, depsOk).
     $probe = "import sys; print(sys.executable)`ntry:`n import PIL, pillow_heif, send2trash, cryptography; print('deps-ok')`nexcept ImportError: pass"
@@ -93,7 +100,13 @@ if ($port) {
     Remove-Item $PortFile -ErrorAction SilentlyContinue
     $serverArgs = @('-m', 'triphoto')
     if ($NoImport) { $serverArgs += '--no-import' }
-    Start-Process -FilePath $pyw -ArgumentList $serverArgs -WorkingDirectory $Here -WindowStyle Hidden
+    # Not Start-Process: it goes through the shell, which asks for a confirmation when
+    # pythonw.exe comes from a downloaded zip.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $pyw, ($serverArgs -join ' ')
+    $psi.WorkingDirectory = $Here
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    [void][System.Diagnostics.Process]::Start($psi)
     for ($i = 0; $i -lt 120 -and -not $port; $i++) {
         Start-Sleep -Milliseconds 150
         $port = Get-RunningPort

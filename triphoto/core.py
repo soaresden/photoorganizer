@@ -41,8 +41,7 @@ THUMB_DIR = os.path.join(CACHE_DIR, 'thumbs')     # persistent between sessions
 FRAME_DIR = os.path.join(CACHE_DIR, 'frames')     # video frames, purged on exit
 THUMB_CACHE_LIMIT = 2 * 1024 ** 3                 # bytes, pruned at startup
 
-DEFAULT_CAMERA_PATH = r"P:\AutoUpload\Xiaomi 2407FPN8EG\DCIM\Camera"
-DEFAULT_FFMPEG_DIR = r"P:\a-PC\a-Prg\Video\ffmpeg"
+FFMPEG_BUNDLED = os.path.join(ROOT, 'ffmpeg')     # shipped in the portable zip
 
 # Scopes (duplicates tab) and sources (sort tab): label -> prefix of the year bucket
 SCOPES = [
@@ -224,7 +223,7 @@ def datetime_from_name(filename):
 # (battery out, time zone never set). The user confirms the real time of each new
 # batch once; the gap is then applied to every date read from those names.
 GOPRO_RE = re.compile(r'^GOPRO_(20\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})', re.IGNORECASE)
-DEFAULT_CLOCK_OFFSET = 4 * 3600                   # what Denis's GoPro needed the first time
+DEFAULT_CLOCK_OFFSET = 0                          # then the last offset the user validated
 CLOCK_OFFSETS = {}                                 # lowercase file name -> seconds, set by the server
 
 
@@ -734,11 +733,11 @@ def _exe_in(folder, name):
 
 
 def resolve_ffmpeg(extra_dir=None):
-    """configured folder -> default install -> app folder -> PATH -> imageio-ffmpeg"""
+    """configured folder -> app folder -> PATH -> imageio-ffmpeg"""
     global FFMPEG, FFPROBE, FFMPEG_TRIED
     FFMPEG_TRIED = []
     ffmpeg = ffprobe = None
-    for folder in (extra_dir, DEFAULT_FFMPEG_DIR, ROOT):
+    for folder in (extra_dir, FFMPEG_BUNDLED, ROOT):
         ffmpeg = ffmpeg or _exe_in(folder, 'ffmpeg')
         ffprobe = ffprobe or _exe_in(folder, 'ffprobe')
         if ffmpeg and ffprobe:

@@ -47,10 +47,11 @@ class App:
         self.no_import = no_import
         self.token = secrets.token_urlsafe(24)
 
-        self.config = core.load_json(core.CONFIG_FILE, {"camera_path": core.DEFAULT_CAMERA_PATH})
+        self.config = core.load_json(core.CONFIG_FILE, {})
         changed = False
-        for key, default in (('ffmpeg_dir', core.DEFAULT_FFMPEG_DIR), ('pcloud_root', ''),
-                             ('pcloud_autoimport', True)):
+        for key, default in (('ffmpeg_dir', ''), ('pcloud_root', ''),
+                             # it moves files: never on before the user asked for it
+                             ('pcloud_autoimport', False)):
             if key not in self.config:
                 self.config[key] = default
                 changed = True
@@ -106,7 +107,9 @@ class App:
 
     @property
     def base(self):
-        return os.path.normpath(self.config.get('camera_path') or core.DEFAULT_CAMERA_PATH)
+        """'' until the user has chosen a folder (normpath('') would be the current one)"""
+        path = (self.config.get('camera_path') or '').strip()
+        return os.path.normpath(path) if path else ''
 
     @property
     def dup_dir(self):
@@ -116,8 +119,10 @@ class App:
         configured = (self.config.get('pcloud_root') or '').strip()
         if configured:
             return os.path.normpath(configured)
-        # ...\<root>\DCIM\Camera  ->  ...\<root>
-        return os.path.normpath(os.path.join(self.base, '..', '..'))
+        # ...\<root>\DCIM\Camera  ->  ...\<root>. Only for a phone's own layout: from
+        # C:\Users\me\Pictures\Camera it would empty the user's Pictures folder.
+        dcim = os.path.dirname(self.base)
+        return os.path.dirname(dcim) if os.path.basename(dcim).lower() == 'dcim' else ''
 
     def rel(self, path):
         try:
@@ -154,13 +159,16 @@ class App:
         configured = (self.config.get('whatsapp_path') or '').strip()
         if configured:
             return os.path.normpath(configured)
+        if not self.base:
+            return ''
         # P:\...\DCIM\Camera  ->  P:\Whatsapp
         guess = os.path.join(os.path.splitdrive(self.base)[0] + os.sep, 'Whatsapp')
         return guess if os.path.isdir(os.path.join(guess, 'Sauvegardes')) else ''
 
     def require_base(self):
         if not os.path.isdir(self.base):
-            raise HttpError(400, f"Dossier Camera introuvable : {self.base}")
+            raise HttpError(400, f"Dossier des photos introuvable : {self.base}" if self.base
+                            else "Choisis d'abord le dossier de tes photos dans les Réglages.")
 
     def years(self):
         try:
@@ -177,7 +185,8 @@ class App:
             'camera_ok': os.path.isdir(self.base),
             'pcloud_root': self.pcloud_root(),
             'pcloud_root_raw': self.config.get('pcloud_root') or '',
-            'pcloud_autoimport': bool(self.config.get('pcloud_autoimport', True)),
+            'pcloud_autoimport': bool(self.config['pcloud_autoimport']),
+            'ffmpeg_dir': self.config.get('ffmpeg_dir') or '',
             'ffmpeg': core.FFMPEG, 'ffprobe': core.FFPROBE,
             'pil': core.PIL_AVAILABLE, 'heif': core.HEIF_AVAILABLE,
             'ignored': len(self.ignore_list),
@@ -202,6 +211,10 @@ class App:
         if 'whatsapp_path' in body:
             p = (body['whatsapp_path'] or '').strip()
             self.config['whatsapp_path'] = os.path.normpath(p) if p else ''
+        if 'ffmpeg_dir' in body:
+            p = (body['ffmpeg_dir'] or '').strip()
+            self.config['ffmpeg_dir'] = os.path.normpath(p) if p else ''
+            core.resolve_ffmpeg(self.config['ffmpeg_dir'])
         if 'pcloud_autoimport' in body:
             self.config['pcloud_autoimport'] = bool(body['pcloud_autoimport'])
         if 'ui' in body and isinstance(body['ui'], dict):
@@ -214,6 +227,8 @@ class App:
     def api_browse(self, body):
         """Native folder picker (modern Windows dialog through tkinter, own process)"""
         initial = body.get('initial') or self.base
+        if not os.path.isdir(initial):
+            initial = self.likely_folder()
         script = ("import tkinter as tk, tkinter.filedialog as fd, sys\n"
                   "r=tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
                   "p=fd.askdirectory(initialdir=sys.argv[1], title=sys.argv[2], parent=r)\n"
@@ -226,6 +241,36 @@ class App:
                            creationflags=core.NO_WINDOW)
         path = (r.stdout or '').strip()
         return {'path': os.path.normpath(path) if path else ''}
+
+    @staticmethod
+    def likely_folder():
+        """Where to start browsing on a new computer: a synced drive, else Pictures"""
+        home = os.path.expanduser('~')
+        drives = [f"{c}:\\{name}" for c in 'GHIJKLMNOPQRSTUVWXYZDEF' for name in ('Mon Drive', 'My Drive')]
+        for p in (*drives, 'P:\\', *(os.path.join(home, n) for n in ('Mon Drive', 'My Drive', 'OneDrive', 'Pictures'))):
+            if os.path.isdir(p):
+                return p
+        return home
+
+    def api_check(self, body):
+        """What TriPhoto would find in a folder, told before it is chosen. Reads names only."""
+        path = (body.get('path') or '').strip()
+        path = os.path.normpath(path) if path else ''
+        if not path or not os.path.isdir(path):
+            return {'ok': False}
+        years, loose, other = [], 0, []
+        try:
+            for e in os.scandir(path):
+                if e.is_dir():
+                    if re.match(r'^\d{4}$', e.name):
+                        years.append(e.name)
+                    elif not e.name.startswith(('!', '.', '$')):
+                        other.append(e.name)
+                elif os.path.splitext(e.name)[1].lower() in core.MEDIA_EXTS:
+                    loose += 1
+        except OSError:
+            return {'ok': False}
+        return {'ok': True, 'years': sorted(years), 'loose': loose, 'other': sorted(other)}
 
     def api_open(self, body):
         path = body.get('path') or ''
@@ -243,7 +288,7 @@ class App:
         """Called once by the page: auto-import, then the page loads its tabs"""
         self.require_base()
         imported = 0
-        if (self.config.get('pcloud_autoimport', True) and not self.imported_once
+        if (self.config['pcloud_autoimport'] and self.pcloud_root() and not self.imported_once
                 and not self.no_import):
             try:
                 imported = self.import_pcloud()
@@ -268,7 +313,7 @@ class App:
             self._camera_index = None
             log("=" * 50)
             log(f"[PCLOUD] Racine : {root}")
-            if not os.path.isdir(root):
+            if not root or not os.path.isdir(root):
                 log("[PCLOUD] ❌ Racine introuvable, import annulé")
                 return 0
             moved = skipped = errors = 0
@@ -1238,6 +1283,7 @@ class App:
             raise HttpError(400, "Année inconnue pour le fichier sélectionné")
         if not name or re.search(r'[\\/:*?"<>|]', name) or name.startswith('!'):
             raise HttpError(400, "Nom de dossier invalide")
+        self.require_base()
         with self.fs:
             os.makedirs(os.path.join(self.base, year, name), exist_ok=True)
         log(f"✨ Dossier créé : {year}/{name}")
@@ -1583,6 +1629,7 @@ GET_ROUTES = {
 POST_ROUTES = {
     '/api/config': 'api_config',
     '/api/browse': 'api_browse',
+    '/api/check': 'api_check',
     '/api/open': 'api_open',
     '/api/startup': 'api_startup',
     '/api/import': 'api_import',
@@ -1875,7 +1922,7 @@ def run(port=0, no_import=False):
     if core.FFMPEG:
         log(f"🎬 ffmpeg : {core.FFMPEG}")
     else:
-        log("⚠️ ffmpeg introuvable : aucun aperçu vidéo (\"ffmpeg_dir\" dans triphoto_config.json)")
+        log("⚠️ ffmpeg introuvable : aucun aperçu vidéo (dossier à indiquer dans les Réglages)")
     if os.path.isdir(app.base):
         core.purge_legacy_temp(app.base)
     threading.Thread(target=core.prune_thumb_cache, daemon=True).start()

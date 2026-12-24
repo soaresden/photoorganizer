@@ -37,9 +37,17 @@ Puis **double-clic sur `TriPhoto.bat`**. Python 3 doit être installé ; le rest
 (Pillow, pillow-heif, send2trash, cryptography) s'installe tout seul au premier lancement.
 Fermer la fenêtre arrête le serveur.
 
+Au premier lancement, TriPhoto demande **où sont les photos** : un dossier de
+l'ordinateur, d'un disque externe ou d'un cloud qui a son lecteur (Google Drive
+`G:\Mon Drive\…`, pCloud, OneDrive…). C'est le seul réglage obligatoire.
+
+**Pour quelqu'un qui n'a pas Python** : `python tools/make_zip.py` fabrique
+`dist\TriPhoto-<version>.zip`, avec Python, ffmpeg et un mode d'emploi. Il suffit
+de le décompresser et de double-cliquer sur `TriPhoto.bat`.
+
 | Commande | Effet |
 |---|---|
-| `TriPhoto.bat -NoImport` | ne pas vider pCloud au démarrage |
+| `TriPhoto.bat -NoImport` | ne rien importer du téléphone au démarrage |
 | `TriPhoto.bat -Browser` | ouvrir dans le navigateur par défaut |
 | `TriPhoto.bat -Shortcut` | créer un raccourci sur le Bureau |
 
@@ -99,7 +107,7 @@ mauvaise année sont repérés.
 
 ### Ce qu'il fait pour vous
 
-- **Import pCloud au démarrage** — `DCIM\Screenshots`, `DCIM\ScreenRecorder` et
+- **Import du téléphone** (pCloud, Google Drive…), à activer dans les Réglages — `DCIM\Screenshots`, `DCIM\ScreenRecorder` et
   la racine de `Pictures\` sont vidés dans `Camera\ANNÉE\`. Les captures sont
   rangées par appli (`com.whatsapp` → `WhatsApp`). Une capture déjà classée
   ailleurs n'est jamais doublée : c'est l'arrivant qui part dans `!duplicate`.
@@ -187,8 +195,10 @@ an Edge app window — smooth even over 35,000 files.
 ### Getting started
 
 Clone the repo and **double-click `TriPhoto.bat`**. Python 3 is required;
-everything else installs itself on first run. Closing the window stops the
-server. Options: `-NoImport` (leave pCloud alone), `-Browser` (default
+everything else installs itself on first run. TriPhoto then asks for your photo
+folder (local disk, Google Drive, pCloud, OneDrive…). Closing the window stops the
+server. `python tools/make_zip.py` builds a portable zip with Python and ffmpeg
+included. Options: `-NoImport` (no phone import), `-Browser` (default
 browser), `-Shortcut` (desktop shortcut). Video previews need ffmpeg
 (`winget install Gyan.FFmpeg`).
 

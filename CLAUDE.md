@@ -15,6 +15,7 @@ triphoto/core.py              logique pure, aucun effet de bord à l'import
 triphoto/server.py            App (état + verrous) + handler HTTP, API JSON, SSE
 triphoto/whatsapp.py          lecture de la sauvegarde WhatsApp (qui a envoyé quoi)
 triphoto/web/                 index.html · app.css · app.js (vanilla, sans build)
+tools/make_zip.py             zip portable (Python + ffmpeg + tools/portable/) dans dist/
 ```
 
 ## Lancer / tester
@@ -44,7 +45,17 @@ de `core.py` s'importent sans danger (`from triphoto import core`).
 **Ne jamais `import TriPhoto`** (l'ancien) depuis un script : ça pip-installe et
 charge Qt. `restore_screenshots.py` en extrait des fonctions via `ast`.
 
-## Arborescence gérée
+## Configurable par n'importe qui
+
+Le projet est public et sert à d'autres que Denis (Google Drive, disque local…).
+Aucun chemin d'une machine dans les valeurs par défaut : tout passe par la config
+et les Réglages. `camera_path` absent → `App.base` vaut `''` et `welcome()` le
+demande. Ce qui déplace des fichiers (`pcloud_autoimport`) est désactivé par défaut,
+et la racine du téléphone n'est déduite que d'un `…\DCIM\Camera` : sinon l'import
+viderait le dossier Images de Windows. Le zip ne prend que des fichiers suivis par
+git : aucune config ne doit y entrer. Le lanceur préfère `python\` s'il existe.
+
+## Arborescence gérée (chez Denis)
 
 ```
 P:\AutoUpload\Xiaomi 2407FPN8EG\        <- racine pCloud (config: pcloud_root)
@@ -221,8 +232,7 @@ correction après coup (`fix`) ne change pas le `default` proposé aux suivants.
 - Captures du README (`docs/screenshots/`) : faites sur une **photothèque
   fictive** générée (Pillow), jamais sur la vraie — le dépôt est public. Pour
   les refaire : serveur lancé avec `TRIPHOTO_DATA` pointant vers une config dont
-  `camera_path` est la démo, et **vérifier `/api/state` avant de capturer** (un
-  `camera_path` absent retombe sur `DEFAULT_CAMERA_PATH`, la vraie photothèque).
+  `camera_path` est la démo, et **vérifier `/api/state` avant de capturer**.
 
 - v7.0.0 : passage à l'interface web (`triphoto/`), lanceur `.bat`/`.ps1`,
   README réécrit.
